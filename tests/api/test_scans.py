@@ -109,3 +109,37 @@ def test_real_nmap_against_localhost_runs(tmp_home):
     assert r.json()["status"] in {"done", "error"}
     out = client.get(f"/api/scans/{sid}/output").json()
     assert any("Nmap" in line["chunk"] or "127.0.0.1" in line["chunk"] for line in out)
+
+
+def test_websocket_streams_existing_output_then_closes(tmp_home, monkeypatch):
+    """We send pre-existing scan_output rows on connect, then close on done."""
+    from pentk_api.routers import scans as scans_router
+    monkeypatch.setattr(scans_router, "_spawn_in_background", lambda *a, **kw: None)
+
+    client = TestClient(create_app())
+    e, h = _setup(client)
+    r = client.post("/api/scans", json={
+        "engagement_id": e["id"], "host_id": h["id"],
+        "tool": "nmap", "args": {"target": "127.0.0.1"}, "egress": "direct",
+    })
+    sid = r.json()["id"]
+
+    # Manually mark scan done and insert some output rows so the WS has something to replay.
+    from datetime import datetime, timezone
+    from pentk_api.deps import _engine_and_factory
+    from pentk_core.models import Scan, ScanOutput
+    _, Factory = _engine_and_factory()
+    with Factory() as s:
+        scan = s.get(Scan, sid)
+        scan.status = "done"
+        scan.exit_code = 0
+        s.add(ScanOutput(scan_id=sid, stream="stdout", chunk="hello world", ts=datetime.now(timezone.utc)))
+        s.commit()
+
+    with client.websocket_connect(f"/ws/scans/{sid}") as ws:
+        msg = ws.receive_json()
+        assert msg["stream"] == "stdout"
+        assert msg["chunk"] == "hello world"
+        # Should receive a done frame and then the server closes.
+        msg = ws.receive_json()
+        assert msg.get("type") == "done"

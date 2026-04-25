@@ -6,7 +6,7 @@ import json
 import threading
 from typing import Optional
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, WebSocket, WebSocketDisconnect, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -19,6 +19,7 @@ from pentk_runner.runner import ScanRunner, SubscriberQueue
 from pentk_runner.tools.nmap import NmapArgs, NmapWrapper
 
 router = APIRouter()
+ws_router = APIRouter()
 
 WRAPPERS = {
     "nmap": NmapWrapper(),
@@ -110,3 +111,51 @@ def get_scan_output(sid: int, session: Session = Depends(get_session)) -> list[d
         select(ScanOutput).where(ScanOutput.scan_id == sid).order_by(ScanOutput.id)
     ).all()
     return [{"stream": r.stream, "chunk": r.chunk, "ts": r.ts.isoformat()} for r in rows]
+
+
+@ws_router.websocket("/ws/scans/{sid}")
+async def scan_ws(websocket: WebSocket, sid: int) -> None:
+    await websocket.accept()
+    _, Factory = _engine_and_factory()
+
+    # 1. Replay any existing output to the client.
+    with Factory() as s:
+        scan = s.get(Scan, sid)
+        if scan is None:
+            await websocket.close(code=4404)
+            return
+        rows = s.scalars(
+            select(ScanOutput).where(ScanOutput.scan_id == sid).order_by(ScanOutput.id)
+        ).all()
+        for r in rows:
+            await websocket.send_json({"stream": r.stream, "chunk": r.chunk, "ts": r.ts.isoformat()})
+        terminal = scan.status in {"done", "error", "cancelled"}
+
+    # 2. If scan already finished, send done frame and close.
+    if terminal:
+        await websocket.send_json({"type": "done"})
+        return
+
+    # 3. Otherwise, drain new output via subscriber queue until terminal.
+    subs = _SUBSCRIBERS.get(sid, [])
+    if not subs:
+        # Race: scan ended before we attached a sub. Re-check status.
+        with Factory() as s:
+            scan = s.get(Scan, sid)
+            if scan and scan.status in {"done", "error", "cancelled"}:
+                await websocket.send_json({"type": "done"})
+                return
+        await websocket.send_json({"type": "done"})
+        await websocket.close()
+        return
+
+    sub = subs[0]
+    try:
+        while True:
+            line = await sub.get()
+            await websocket.send_json({"stream": line.stream, "chunk": line.chunk})
+            if line.is_done:
+                await websocket.send_json({"type": "done"})
+                return
+    except WebSocketDisconnect:
+        return

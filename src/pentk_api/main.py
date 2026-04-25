@@ -13,6 +13,7 @@ def create_app() -> FastAPI:
     app.include_router(engagements.router, prefix="/api")
     app.include_router(hosts.router, prefix="/api")
     app.include_router(scans.router, prefix="/api")
+    app.include_router(scans.ws_router)  # /ws/* — unprefixed
     return app
 
 
