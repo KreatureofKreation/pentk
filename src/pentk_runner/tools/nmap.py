@@ -54,7 +54,7 @@ class NmapWrapper:
             return []
         try:
             from lxml import etree
-        except ImportError as e:
+        except ImportError as e:  # pragma: no cover - lxml is a hard dependency
             raise RuntimeError("lxml required for nmap parsing") from e
         try:
             root = etree.fromstring(raw_stdout.encode("utf-8"))

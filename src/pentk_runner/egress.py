@@ -53,4 +53,4 @@ def _inject_native_socks(cmd: list[str], proxy: ProxyConfig) -> list[str]:
     if tool == "wget":
         # wget uses env var; here we just prepend an env shim. Simplest: fall back to proxychains.
         return ["proxychains4", "-q", *cmd]
-    raise EgressError(f"native SOCKS injection not implemented for tool {tool!r}")
+    raise EgressError(f"native SOCKS injection not implemented for tool {tool!r}")  # pragma: no cover
