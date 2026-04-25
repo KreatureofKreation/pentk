@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>pentk</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    [x-cloak]{display:none!important;}
+    pre.term{background:#0b0f14;color:#cde;border-radius:.5rem;padding:.75rem;font:12px/1.4 ui-monospace,monospace;white-space:pre-wrap;word-break:break-all;max-height:60vh;overflow:auto;}
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 min-h-screen">
+  <header class="bg-slate-900 text-white px-4 py-3 flex items-center gap-4">
+    <h1 class="font-bold text-lg">pentk</h1>
+    <span class="text-xs text-slate-300">beginner-friendly pen-test toolkit (v0.1)</span>
+  </header>
+
+  <nav class="bg-white border-b px-4 py-2 flex gap-2 overflow-x-auto">
+    <button data-tab="dashboard" class="tab-btn px-3 py-1 rounded font-medium">Dashboard</button>
+    <button data-tab="engagements" class="tab-btn px-3 py-1 rounded font-medium">Engagements</button>
+    <button data-tab="scan" class="tab-btn px-3 py-1 rounded font-medium">Run nmap</button>
+  </nav>
+
+  <main class="p-4 max-w-3xl mx-auto space-y-4">
+
+    <!-- Dashboard -->
+    <section data-pane="dashboard" class="space-y-3">
+      <h2 class="text-xl font-semibold">Egress check</h2>
+      <p class="text-sm text-slate-600">Confirms whether your Privado tunnel is up and hiding your real IP. Run before any scan.</p>
+      <button id="check-egress" class="bg-blue-600 text-white px-3 py-2 rounded">Run check</button>
+      <div id="egress-result" class="hidden mt-3 border rounded p-3 bg-white"></div>
+    </section>
+
+    <!-- Engagements -->
+    <section data-pane="engagements" class="hidden space-y-3">
+      <h2 class="text-xl font-semibold">Engagements</h2>
+      <p class="text-sm text-slate-600">An <em>engagement</em> is a project folder for one target box, network, or lab. Each scan and host belongs to an engagement.</p>
+      <form id="new-eng" class="flex gap-2">
+        <input name="name" required placeholder="e.g. HTB-Lame" class="border rounded px-2 py-1 flex-1">
+        <button class="bg-blue-600 text-white px-3 py-1 rounded">+ New</button>
+      </form>
+      <ul id="eng-list" class="divide-y bg-white border rounded"></ul>
+    </section>
+
+    <!-- Run nmap -->
+    <section data-pane="scan" class="hidden space-y-3">
+      <h2 class="text-xl font-semibold">Run nmap</h2>
+      <details class="bg-amber-50 border border-amber-200 rounded p-3 text-sm">
+        <summary class="font-medium cursor-pointer">What does nmap do?</summary>
+        <p class="mt-2">nmap finds which TCP ports are open on a target and tries to identify the service running on each. It is the first thing you run on a new box. Results tell you what to attack next.</p>
+      </details>
+      <form id="scan-form" class="space-y-2">
+        <label class="block text-sm">
+          <span class="font-medium">Engagement</span>
+          <select name="engagement_id" required class="block border rounded px-2 py-1 w-full"></select>
+        </label>
+        <label class="block text-sm">
+          <span class="font-medium">Target (IP, hostname, or CIDR)</span>
+          <input name="target" required placeholder="10.0.0.5" class="block border rounded px-2 py-1 w-full font-mono">
+          <span class="text-xs text-slate-500">Tip: for own lab targets only. Toolkit will warn if target looks public.</span>
+        </label>
+        <label class="block text-sm">
+          <span class="font-medium">Ports (optional)</span>
+          <input name="ports" placeholder="leave blank for top 1000" class="block border rounded px-2 py-1 w-full font-mono">
+        </label>
+        <label class="block text-sm">
+          <span class="font-medium">Timing</span>
+          <select name="timing" class="block border rounded px-2 py-1 w-full">
+            <option value="T2" selected>T2 — Polite (quiet, slower)</option>
+            <option value="T3">T3 — Normal</option>
+            <option value="T4">T4 — Aggressive (loud, faster)</option>
+          </select>
+        </label>
+        <label class="block text-sm">
+          <span class="font-medium">Origin (where scan appears to come from)</span>
+          <select name="egress" class="block border rounded px-2 py-1 w-full">
+            <option value="privado" selected>Privado SOCKS5 (your IP hidden)</option>
+            <option value="direct">Direct (your real IP visible — own lab only)</option>
+          </select>
+        </label>
+        <div id="cmd-preview" class="hidden bg-slate-900 text-slate-100 font-mono text-xs p-2 rounded"></div>
+        <button class="bg-green-600 text-white px-3 py-2 rounded">Run scan</button>
+      </form>
+      <div id="scan-status" class="hidden border rounded p-3 bg-white"></div>
+      <pre id="scan-output" class="term hidden"></pre>
+    </section>
+
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
