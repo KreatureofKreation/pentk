@@ -38,3 +38,7 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
+addopts = "-m 'not integration'"
+markers = [
+    "integration: tests that spawn real external binaries (nmap, ffuf, etc); opt in with `pytest -m integration`",
+]
