@@ -21,3 +21,13 @@ def db_session(tmp_home):
     Session = make_session(engine)
     with Session() as s:
         yield s
+
+
+@pytest.fixture(autouse=True)
+def _reset_api_caches():
+    try:
+        from pentk_api.deps import reset_caches_for_tests
+        reset_caches_for_tests()
+    except ImportError:
+        pass
+    yield
