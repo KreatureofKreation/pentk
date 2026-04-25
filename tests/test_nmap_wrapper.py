@@ -55,3 +55,54 @@ def test_build_command_accepts_t0_through_t5():
     for t in ["T0", "T1", "T2", "T3", "T4", "T5"]:
         cmd = NmapWrapper().build_command(NmapArgs(target="10.0.0.1", timing=t), "direct", None)
         assert f"-{t}" in cmd
+
+
+NMAP_XML_SAMPLE = """<?xml version="1.0"?>
+<nmaprun>
+  <host starttime="0" endtime="0">
+    <status state="up"/>
+    <address addr="10.0.0.5" addrtype="ipv4"/>
+    <hostnames><hostname name="lab.local" type="user"/></hostnames>
+    <ports>
+      <port protocol="tcp" portid="22">
+        <state state="open"/>
+        <service name="ssh" product="OpenSSH" version="8.2p1"/>
+      </port>
+      <port protocol="tcp" portid="80">
+        <state state="open"/>
+        <service name="http" product="Apache httpd" version="2.4.41"/>
+      </port>
+      <port protocol="tcp" portid="135">
+        <state state="closed"/>
+        <service name="msrpc"/>
+      </port>
+    </ports>
+  </host>
+</nmaprun>
+"""
+
+
+def test_parse_output_extracts_open_ports_only():
+    findings = NmapWrapper().parse_output(NMAP_XML_SAMPLE, "")
+    open_ports = [f for f in findings if f.kind == "open_port"]
+    assert len(open_ports) == 2
+    addrs = {f.data["port"] for f in open_ports}
+    assert addrs == {22, 80}
+
+
+def test_parse_output_includes_service_details():
+    findings = NmapWrapper().parse_output(NMAP_XML_SAMPLE, "")
+    by_port = {f.data["port"]: f for f in findings if f.kind == "open_port"}
+    assert by_port[22].data["service_name"] == "ssh"
+    assert by_port[22].data["product"] == "OpenSSH"
+    assert by_port[22].data["version"] == "8.2p1"
+    assert by_port[22].data["protocol"] == "tcp"
+    assert by_port[22].host_address == "10.0.0.5"
+
+
+def test_parse_output_handles_empty_string():
+    assert NmapWrapper().parse_output("", "") == []
+
+
+def test_parse_output_handles_garbage():
+    assert NmapWrapper().parse_output("not xml at all", "") == []

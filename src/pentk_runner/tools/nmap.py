@@ -50,5 +50,40 @@ class NmapWrapper:
         return apply_egress(cmd, egress, proxy)
 
     def parse_output(self, raw_stdout: str, raw_stderr: str) -> list[Finding]:
-        # Implemented in Task 9.
-        return []
+        if not raw_stdout.strip():
+            return []
+        try:
+            from lxml import etree
+        except ImportError as e:
+            raise RuntimeError("lxml required for nmap parsing") from e
+        try:
+            root = etree.fromstring(raw_stdout.encode("utf-8"))
+        except etree.XMLSyntaxError:
+            return []
+
+        findings: list[Finding] = []
+        for host_el in root.iter("host"):
+            addr_el = host_el.find("address[@addrtype='ipv4']")
+            if addr_el is None:
+                continue
+            addr = addr_el.get("addr")
+            for port_el in host_el.iterfind(".//ports/port"):
+                state_el = port_el.find("state")
+                if state_el is None or state_el.get("state") != "open":
+                    continue
+                proto = port_el.get("protocol", "tcp")
+                try:
+                    port = int(port_el.get("portid", "0"))
+                except ValueError:
+                    continue
+                svc_el = port_el.find("service")
+                data = {
+                    "port": port,
+                    "protocol": proto,
+                    "state": "open",
+                    "service_name": svc_el.get("name") if svc_el is not None else None,
+                    "product": svc_el.get("product") if svc_el is not None else None,
+                    "version": svc_el.get("version") if svc_el is not None else None,
+                }
+                findings.append(Finding(kind="open_port", data=data, host_address=addr))
+        return findings
