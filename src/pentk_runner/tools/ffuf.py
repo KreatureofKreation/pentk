@@ -12,6 +12,7 @@ from pentk_core.validators import (
     validate_wordlist_path,
 )
 from pentk_runner.egress import apply_egress
+from pentk_runner.tools._url_guard import validate_http_url
 from pentk_runner.tools.base import Finding
 
 # Extensions/codes: non-empty comma-separated tokens, no leading/trailing/double commas.
@@ -19,13 +20,6 @@ from pentk_runner.tools.base import Finding
 _EXT_RE = re.compile(r"^[a-z0-9]+(,[a-z0-9]+)*$")
 _CODES_RE = re.compile(r"^[0-9]+(,[0-9]+)*$")
 _MAX_LIST_LEN = 64
-
-# Mirrors validate_target_address's blocked set: NUL, whitespace, shell metachars,
-# quotes, redirection, backslash. ffuf will splat the URL into log lines / request
-# paths so smuggled control chars or extra params change tool behavior even though
-# we use create_subprocess_exec (no shell).
-_URL_BLOCKED_CHARS = "\x00\n\r\t ;&|`$<>\"'\\"
-_ALLOWED_URL_SCHEMES = {"http", "https"}
 
 
 @dataclass(frozen=True)
@@ -45,18 +39,10 @@ class FfufWrapper:
     name = "ffuf"
 
     def build_command(self, args: FfufArgs, egress: str, proxy: ProxyConfig | None) -> list[str]:
-        if not isinstance(args.target_url, str):
-            raise ValueError("target_url must be a string")
-        if any(c in args.target_url for c in _URL_BLOCKED_CHARS):
-            raise ValueError(f"target_url contains invalid characters: {args.target_url!r}")
+        validate_http_url(args.target_url)
         if "FUZZ" not in args.target_url:
             raise ValueError("ffuf target_url must contain 'FUZZ' substring")
-        parsed = urlparse(args.target_url)
-        if parsed.scheme not in _ALLOWED_URL_SCHEMES:
-            raise ValueError(
-                f"target_url scheme must be http or https, got {parsed.scheme!r}"
-            )
-        host = parsed.hostname or ""
+        host = urlparse(args.target_url).hostname or ""
         validate_target_address(host)
 
         validate_wordlist_path(args.wordlist)

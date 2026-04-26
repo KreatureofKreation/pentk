@@ -12,6 +12,7 @@ from pentk_core.validators import (
     validate_wordlist_path,
 )
 from pentk_runner.egress import apply_egress
+from pentk_runner.tools._url_guard import validate_http_url
 from pentk_runner.tools.base import Finding
 
 _VALID_MODES = {"dir", "dns", "vhost"}
@@ -20,13 +21,6 @@ _VALID_MODES = {"dir", "dns", "vhost"}
 # Length cap is enforced separately so the regex stays simple to read.
 _EXT_RE = re.compile(r"^[a-z0-9]+(,[a-z0-9]+)*$")
 _MAX_EXT_LEN = 64
-
-# Mirrors validate_target_address's blocked set: NUL, whitespace, shell metachars,
-# quotes, redirection, backslash. gobuster will splat the URL into log lines /
-# request paths so smuggled control chars or extra params change tool behavior
-# even though we use create_subprocess_exec (no shell).
-_URL_BLOCKED_CHARS = "\x00\n\r\t ;&|`$<>\"'\\"
-_ALLOWED_URL_SCHEMES = {"http", "https"}
 
 # Output line patterns
 _DIR_LINE_RE = re.compile(
@@ -74,16 +68,8 @@ class GobusterWrapper:
             validate_target_address(args.target)
         else:
             # dir / vhost: target is a URL.
-            if any(c in args.target for c in _URL_BLOCKED_CHARS):
-                raise ValueError(
-                    f"target contains invalid characters: {args.target!r}"
-                )
-            parsed = urlparse(args.target)
-            if parsed.scheme not in _ALLOWED_URL_SCHEMES:
-                raise ValueError(
-                    f"target scheme must be http or https, got {parsed.scheme!r}"
-                )
-            host = parsed.hostname or ""
+            validate_http_url(args.target)
+            host = urlparse(args.target).hostname or ""
             validate_target_address(host)
 
         validate_wordlist_path(args.wordlist)
