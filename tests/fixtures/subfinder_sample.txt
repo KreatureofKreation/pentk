@@ -1,0 +1,5 @@
+api.example.com
+dev.example.com
+mail.example.com
+api.example.com
+www.example.com
