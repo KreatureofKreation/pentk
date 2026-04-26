@@ -20,6 +20,10 @@
     <button data-tab="dashboard" class="tab-btn px-3 py-1 rounded font-medium">Dashboard</button>
     <button data-tab="engagements" class="tab-btn px-3 py-1 rounded font-medium">Engagements</button>
     <button data-tab="scan" class="tab-btn px-3 py-1 rounded font-medium">Run nmap</button>
+    <button data-tab="ffuf" class="tab-btn px-3 py-1 rounded font-medium">Run ffuf</button>
+    <button data-tab="gobuster" class="tab-btn px-3 py-1 rounded font-medium">Run gobuster</button>
+    <button data-tab="whatweb" class="tab-btn px-3 py-1 rounded font-medium">Run whatweb</button>
+    <button data-tab="subfinder" class="tab-btn px-3 py-1 rounded font-medium">Run subfinder</button>
   </nav>
 
   <main class="p-4 max-w-3xl mx-auto space-y-4">
@@ -84,6 +88,152 @@
       </form>
       <div id="scan-status" class="hidden border rounded p-3 bg-white"></div>
       <pre id="scan-output" class="term hidden"></pre>
+    </section>
+
+    <!-- Run ffuf -->
+    <section data-pane="ffuf" class="hidden space-y-3">
+      <h2 class="text-xl font-semibold">Run ffuf</h2>
+      <details class="bg-amber-50 border border-amber-200 rounded p-3 text-sm">
+        <summary class="font-medium cursor-pointer">What does ffuf do?</summary>
+        <p class="mt-2">ffuf finds hidden web pages by trying words from a list against a <code>FUZZ</code> placeholder in the URL. Example: <code>http://target/FUZZ</code> tries <code>http://target/admin</code>, <code>http://target/login</code>, etc., and reports which ones the server actually returns. Useful right after nmap finds an open HTTP port.</p>
+      </details>
+      <form id="ffuf-form" class="space-y-2">
+        <label class="block text-sm">
+          <span class="font-medium">Engagement</span>
+          <select name="engagement_id" required class="block border rounded px-2 py-1 w-full"></select>
+        </label>
+        <label class="block text-sm">
+          <span class="font-medium">Target URL (must contain FUZZ)</span>
+          <input name="target_url" required placeholder="http://10.0.0.5/FUZZ" class="block border rounded px-2 py-1 w-full font-mono">
+        </label>
+        <label class="block text-sm">
+          <span class="font-medium">Wordlist path</span>
+          <input name="wordlist" required placeholder="/home/you/.pentk/wordlists/common.txt" class="block border rounded px-2 py-1 w-full font-mono">
+        </label>
+        <label class="block text-sm">
+          <span class="font-medium">Extensions (optional, comma-separated)</span>
+          <input name="extensions" placeholder="php,html,txt" class="block border rounded px-2 py-1 w-full font-mono">
+        </label>
+        <label class="block text-sm">
+          <span class="font-medium">Origin</span>
+          <select name="egress" class="block border rounded px-2 py-1 w-full">
+            <option value="privado" selected>Privado SOCKS5</option>
+            <option value="direct">Direct</option>
+          </select>
+        </label>
+        <div id="ffuf-cmd-preview" class="hidden bg-slate-900 text-slate-100 font-mono text-xs p-2 rounded"></div>
+        <button class="bg-green-600 text-white px-3 py-2 rounded">Run ffuf</button>
+      </form>
+      <div id="ffuf-status" class="hidden border rounded p-3 bg-white"></div>
+      <pre id="ffuf-output" class="term hidden"></pre>
+    </section>
+
+    <!-- Run gobuster -->
+    <section data-pane="gobuster" class="hidden space-y-3">
+      <h2 class="text-xl font-semibold">Run gobuster</h2>
+      <details class="bg-amber-50 border border-amber-200 rounded p-3 text-sm">
+        <summary class="font-medium cursor-pointer">What does gobuster do?</summary>
+        <p class="mt-2">gobuster brute-forces three things depending on mode: <strong>dir</strong> finds hidden web paths (like ffuf, slightly different output); <strong>dns</strong> finds subdomains by trying names against the target apex; <strong>vhost</strong> finds virtual hosts running on the same IP by varying the HTTP Host header. Pick mode based on what you have: a URL → dir or vhost; a domain → dns.</p>
+      </details>
+      <form id="gobuster-form" class="space-y-2">
+        <label class="block text-sm">
+          <span class="font-medium">Engagement</span>
+          <select name="engagement_id" required class="block border rounded px-2 py-1 w-full"></select>
+        </label>
+        <label class="block text-sm">
+          <span class="font-medium">Mode</span>
+          <select name="mode" class="block border rounded px-2 py-1 w-full">
+            <option value="dir" selected>dir — find hidden web paths</option>
+            <option value="dns">dns — find subdomains</option>
+            <option value="vhost">vhost — find virtual hosts</option>
+          </select>
+        </label>
+        <label class="block text-sm">
+          <span class="font-medium">Target (URL for dir/vhost, bare domain for dns)</span>
+          <input name="target" required placeholder="http://10.0.0.5/  or  example.com" class="block border rounded px-2 py-1 w-full font-mono">
+        </label>
+        <label class="block text-sm">
+          <span class="font-medium">Wordlist path</span>
+          <input name="wordlist" required class="block border rounded px-2 py-1 w-full font-mono">
+        </label>
+        <label class="block text-sm">
+          <span class="font-medium">Extensions (dir mode only, optional)</span>
+          <input name="extensions" placeholder="php,html" class="block border rounded px-2 py-1 w-full font-mono">
+        </label>
+        <label class="block text-sm">
+          <span class="font-medium">Origin</span>
+          <select name="egress" class="block border rounded px-2 py-1 w-full">
+            <option value="privado" selected>Privado SOCKS5</option>
+            <option value="direct">Direct</option>
+          </select>
+        </label>
+        <div id="gobuster-cmd-preview" class="hidden bg-slate-900 text-slate-100 font-mono text-xs p-2 rounded"></div>
+        <button class="bg-green-600 text-white px-3 py-2 rounded">Run gobuster</button>
+      </form>
+      <div id="gobuster-status" class="hidden border rounded p-3 bg-white"></div>
+      <pre id="gobuster-output" class="term hidden"></pre>
+    </section>
+
+    <!-- Run whatweb -->
+    <section data-pane="whatweb" class="hidden space-y-3">
+      <h2 class="text-xl font-semibold">Run whatweb</h2>
+      <details class="bg-amber-50 border border-amber-200 rounded p-3 text-sm">
+        <summary class="font-medium cursor-pointer">What does whatweb do?</summary>
+        <p class="mt-2">whatweb fingerprints a single web page: which server (nginx? Apache?), which CMS (WordPress? Drupal?), which JS frameworks, which plugins. Run it against any HTTP port nmap found. Aggression 1 is passive (matches HTTP fingerprints only, no extra requests). 3 and 4 send more requests and are noisier.</p>
+      </details>
+      <form id="whatweb-form" class="space-y-2">
+        <label class="block text-sm">
+          <span class="font-medium">Engagement</span>
+          <select name="engagement_id" required class="block border rounded px-2 py-1 w-full"></select>
+        </label>
+        <label class="block text-sm">
+          <span class="font-medium">Target URL</span>
+          <input name="target_url" required placeholder="http://10.0.0.5" class="block border rounded px-2 py-1 w-full font-mono">
+        </label>
+        <label class="block text-sm">
+          <span class="font-medium">Aggression</span>
+          <select name="aggression" class="block border rounded px-2 py-1 w-full">
+            <option value="1" selected>1 — Stealthy (passive, recommended)</option>
+            <option value="3">3 — Aggressive</option>
+            <option value="4">4 — Heavy</option>
+          </select>
+        </label>
+        <label class="block text-sm">
+          <span class="font-medium">Origin</span>
+          <select name="egress" class="block border rounded px-2 py-1 w-full">
+            <option value="privado" selected>Privado SOCKS5</option>
+            <option value="direct">Direct</option>
+          </select>
+        </label>
+        <div id="whatweb-cmd-preview" class="hidden bg-slate-900 text-slate-100 font-mono text-xs p-2 rounded"></div>
+        <button class="bg-green-600 text-white px-3 py-2 rounded">Run whatweb</button>
+      </form>
+      <div id="whatweb-status" class="hidden border rounded p-3 bg-white"></div>
+      <pre id="whatweb-output" class="term hidden"></pre>
+    </section>
+
+    <!-- Run subfinder -->
+    <section data-pane="subfinder" class="hidden space-y-3">
+      <h2 class="text-xl font-semibold">Run subfinder</h2>
+      <details class="bg-amber-50 border border-amber-200 rounded p-3 text-sm">
+        <summary class="font-medium cursor-pointer">What does subfinder do?</summary>
+        <p class="mt-2">subfinder finds subdomains of a target by querying public OSINT sources (certificate transparency logs, AlienVault, HackerTarget, etc.). It is <strong>passive</strong> — it never touches the target itself, only third-party records. That's why it always runs direct — proxying gives nothing useful here.</p>
+      </details>
+      <form id="subfinder-form" class="space-y-2">
+        <label class="block text-sm">
+          <span class="font-medium">Engagement</span>
+          <select name="engagement_id" required class="block border rounded px-2 py-1 w-full"></select>
+        </label>
+        <label class="block text-sm">
+          <span class="font-medium">Domain (bare apex)</span>
+          <input name="domain" required placeholder="example.com" class="block border rounded px-2 py-1 w-full font-mono">
+        </label>
+        <div class="text-xs text-slate-500 italic">Origin: passive — direct only (no proxy)</div>
+        <div id="subfinder-cmd-preview" class="hidden bg-slate-900 text-slate-100 font-mono text-xs p-2 rounded"></div>
+        <button class="bg-green-600 text-white px-3 py-2 rounded">Run subfinder</button>
+      </form>
+      <div id="subfinder-status" class="hidden border rounded p-3 bg-white"></div>
+      <pre id="subfinder-output" class="term hidden"></pre>
     </section>
 
   </main>
