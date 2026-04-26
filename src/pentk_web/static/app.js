@@ -41,9 +41,9 @@ async function loadEngagements() {
         <span>${escapeHtml(e.name)}</span>
         <span class="text-xs text-slate-500">${new Date(e.created_at).toLocaleString()}</span>
       </li>`).join("");
-  // Also populate engagement dropdown on scan form.
-  const sel = $("select[name=engagement_id]");
-  sel.innerHTML = rows.map(e => `<option value="${e.id}">${escapeHtml(e.name)}</option>`).join("");
+  // Populate engagement dropdown on every form.
+  const opts = rows.map(e => `<option value="${e.id}">${escapeHtml(e.name)}</option>`).join("");
+  $$("select[name=engagement_id]").forEach(sel => { sel.innerHTML = opts; });
 }
 
 $("#new-eng").addEventListener("submit", async (ev) => {
@@ -89,18 +89,18 @@ $("#scan-form").addEventListener("submit", async (ev) => {
   const out = $("#scan-output");
   out.classList.remove("hidden");
   out.textContent = "";
-  attachWS(scan.id);
+  attachWS(scan.id, $("#scan-output"), "scan-status");
 });
 
-function attachWS(scanId) {
+function attachWS(scanId, outEl = null, statusElId = "scan-status") {
   const proto = location.protocol === "https:" ? "wss" : "ws";
   const ws = new WebSocket(`${proto}://${location.host}/ws/scans/${scanId}`);
-  const out = $("#scan-output");
+  const out = outEl ?? $("#scan-output");
   ws.onmessage = (ev) => {
     const msg = JSON.parse(ev.data);
     if (msg.type === "done") {
       out.textContent += "\n[scan finished]\n";
-      $("#scan-status").textContent += " — done";
+      $(`#${statusElId}`).textContent += " — done";
       return;
     }
     out.textContent += msg.chunk + "\n";
@@ -108,6 +108,70 @@ function attachWS(scanId) {
   };
   ws.onerror = () => out.textContent += "\n[ws error]\n";
 }
+
+// --- generic tool submit -------------------------------------------------
+function wireToolForm(toolName, formId, statusId, outputId, cmdPreviewId, buildBody) {
+  $(`#${formId}`).addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const f = ev.target;
+    const body = buildBody(f);
+    const r = await fetch("/api/scans", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(body),
+    });
+    if (!r.ok) { alert(`${toolName} rejected: ` + await r.text()); return; }
+    const scan = await r.json();
+    $(`#${cmdPreviewId}`).classList.remove("hidden");
+    $(`#${cmdPreviewId}`).textContent = "$ " + scan.command;
+    $(`#${statusId}`).classList.remove("hidden");
+    $(`#${statusId}`).textContent = `Scan #${scan.id} ${scan.status} (egress: ${scan.egress})`;
+    const out = $(`#${outputId}`);
+    out.classList.remove("hidden");
+    out.textContent = "";
+    attachWS(scan.id, out, statusId);
+  });
+}
+
+wireToolForm("ffuf", "ffuf-form", "ffuf-status", "ffuf-output", "ffuf-cmd-preview", (f) => ({
+  engagement_id: parseInt(f.engagement_id.value, 10),
+  tool: "ffuf",
+  egress: f.egress.value,
+  args: {
+    target_url: f.target_url.value.trim(),
+    wordlist: f.wordlist.value.trim(),
+    extensions: f.extensions.value.trim() || null,
+  },
+}));
+
+wireToolForm("gobuster", "gobuster-form", "gobuster-status", "gobuster-output", "gobuster-cmd-preview", (f) => ({
+  engagement_id: parseInt(f.engagement_id.value, 10),
+  tool: "gobuster",
+  egress: f.egress.value,
+  args: {
+    mode: f.mode.value,
+    target: f.target.value.trim(),
+    wordlist: f.wordlist.value.trim(),
+    extensions: f.extensions.value.trim() || null,
+  },
+}));
+
+wireToolForm("whatweb", "whatweb-form", "whatweb-status", "whatweb-output", "whatweb-cmd-preview", (f) => ({
+  engagement_id: parseInt(f.engagement_id.value, 10),
+  tool: "whatweb",
+  egress: f.egress.value,
+  args: {
+    target_url: f.target_url.value.trim(),
+    aggression: parseInt(f.aggression.value, 10),
+  },
+}));
+
+wireToolForm("subfinder", "subfinder-form", "subfinder-status", "subfinder-output", "subfinder-cmd-preview", (f) => ({
+  engagement_id: parseInt(f.engagement_id.value, 10),
+  tool: "subfinder",
+  egress: "direct",  // always — wrapper enforces this server-side too
+  args: {domain: f.domain.value.trim()},
+}));
 
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, c =>
