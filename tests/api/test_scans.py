@@ -143,3 +143,126 @@ def test_websocket_streams_existing_output_then_closes(tmp_home, monkeypatch):
         # Should receive a done frame and then the server closes.
         msg = ws.receive_json()
         assert msg.get("type") == "done"
+
+
+def test_start_ffuf_scan(tmp_home, monkeypatch, tmp_path):
+    from pentk_api.routers import scans as scans_router
+    monkeypatch.setattr(scans_router, "_spawn_in_background", lambda *a, **kw: None)
+    wl = tmp_path / "wl.txt"
+    wl.write_text("admin\n")
+    monkeypatch.setenv("PENTK_HOME", str(tmp_path))
+    (tmp_path / "wordlists").mkdir(exist_ok=True)
+    wl_in_home = tmp_path / "wordlists" / "wl.txt"
+    wl_in_home.write_text("admin\n")
+
+    client = TestClient(create_app())
+    e, _ = _setup(client)
+    r = client.post("/api/scans", json={
+        "engagement_id": e["id"],
+        "tool": "ffuf",
+        "egress": "direct",
+        "args": {
+            "target_url": "http://127.0.0.1/FUZZ",
+            "wordlist": str(wl_in_home),
+        },
+    })
+    assert r.status_code == 202, r.text
+    assert r.json()["tool"] == "ffuf"
+
+
+def test_start_gobuster_dns_scan(tmp_home, monkeypatch, tmp_path):
+    from pentk_api.routers import scans as scans_router
+    monkeypatch.setattr(scans_router, "_spawn_in_background", lambda *a, **kw: None)
+    monkeypatch.setenv("PENTK_HOME", str(tmp_path))
+    (tmp_path / "wordlists").mkdir(exist_ok=True)
+    wl = tmp_path / "wordlists" / "subs.txt"
+    wl.write_text("api\n")
+
+    client = TestClient(create_app())
+    e, _ = _setup(client)
+    r = client.post("/api/scans", json={
+        "engagement_id": e["id"],
+        "tool": "gobuster",
+        "egress": "direct",
+        "args": {
+            "mode": "dns",
+            "target": "example.com",
+            "wordlist": str(wl),
+        },
+    })
+    assert r.status_code == 202, r.text
+    assert r.json()["tool"] == "gobuster"
+
+
+def test_start_whatweb_scan(tmp_home, monkeypatch):
+    from pentk_api.routers import scans as scans_router
+    monkeypatch.setattr(scans_router, "_spawn_in_background", lambda *a, **kw: None)
+
+    client = TestClient(create_app())
+    e, _ = _setup(client)
+    r = client.post("/api/scans", json={
+        "engagement_id": e["id"],
+        "tool": "whatweb",
+        "egress": "direct",
+        "args": {"target_url": "http://127.0.0.1"},
+    })
+    assert r.status_code == 202, r.text
+    assert r.json()["tool"] == "whatweb"
+
+
+def test_start_subfinder_scan(tmp_home, monkeypatch):
+    from pentk_api.routers import scans as scans_router
+    monkeypatch.setattr(scans_router, "_spawn_in_background", lambda *a, **kw: None)
+
+    client = TestClient(create_app())
+    e, _ = _setup(client)
+    r = client.post("/api/scans", json={
+        "engagement_id": e["id"],
+        "tool": "subfinder",
+        "egress": "direct",
+        "args": {"domain": "example.com"},
+    })
+    assert r.status_code == 202, r.text
+    assert r.json()["tool"] == "subfinder"
+
+
+def test_start_subfinder_with_privado_still_runs_direct(tmp_home, monkeypatch):
+    """The wrapper forces direct egress even when caller asks for privado."""
+    from pentk_api.routers import scans as scans_router
+    monkeypatch.setattr(scans_router, "_spawn_in_background", lambda *a, **kw: None)
+
+    client = TestClient(create_app())
+    e, _ = _setup(client)
+    r = client.post("/api/scans", json={
+        "engagement_id": e["id"],
+        "tool": "subfinder",
+        "egress": "privado",
+        "args": {"domain": "example.com"},
+    })
+    assert r.status_code == 202, r.text
+    # Egress field reflects what the caller asked for; the wrapper's override is
+    # baked into the persisted command string.
+    assert "proxychains4" not in r.json()["command"]
+    assert "--proxy" not in r.json()["command"]
+
+
+def test_start_ffuf_invalid_target_url_returns_400(tmp_home, monkeypatch, tmp_path):
+    from pentk_api.routers import scans as scans_router
+    monkeypatch.setattr(scans_router, "_spawn_in_background", lambda *a, **kw: None)
+    monkeypatch.setenv("PENTK_HOME", str(tmp_path))
+    (tmp_path / "wordlists").mkdir(exist_ok=True)
+    wl = tmp_path / "wordlists" / "wl.txt"
+    wl.write_text("admin\n")
+
+    client = TestClient(create_app())
+    e, _ = _setup(client)
+    r = client.post("/api/scans", json={
+        "engagement_id": e["id"],
+        "tool": "ffuf",
+        "egress": "direct",
+        "args": {
+            "target_url": "http://10.0.0.5/no-fuzz-here",
+            "wordlist": str(wl),
+        },
+    })
+    assert r.status_code == 400

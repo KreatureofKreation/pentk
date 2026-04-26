@@ -51,8 +51,8 @@ class NmapScanArgs(BaseModel):
 class ScanIn(BaseModel):
     engagement_id: int
     host_id: Optional[int] = None
-    tool: Literal["nmap"]
-    args: NmapScanArgs
+    tool: Literal["nmap", "ffuf", "gobuster", "whatweb", "subfinder"]
+    args: dict
     egress: Literal["direct", "privado"] = "privado"
 
 

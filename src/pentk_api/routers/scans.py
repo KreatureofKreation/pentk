@@ -16,13 +16,21 @@ from pentk_core.models import Engagement, Host, Scan, ScanOutput
 from pentk_core.proxy import ProxyConfig, redact_proxy_url
 from pentk_core.validators import InvalidInputError
 from pentk_runner.runner import ScanRunner, SubscriberQueue
+from pentk_runner.tools.ffuf import FfufArgs, FfufWrapper
+from pentk_runner.tools.gobuster import GobusterArgs, GobusterWrapper
 from pentk_runner.tools.nmap import NmapArgs, NmapWrapper
+from pentk_runner.tools.subfinder import SubfinderArgs, SubfinderWrapper
+from pentk_runner.tools.whatweb import WhatwebArgs, WhatwebWrapper
 
 router = APIRouter()
 ws_router = APIRouter()
 
 WRAPPERS = {
     "nmap": NmapWrapper(),
+    "ffuf": FfufWrapper(),
+    "gobuster": GobusterWrapper(),
+    "whatweb": WhatwebWrapper(),
+    "subfinder": SubfinderWrapper(),
 }
 
 # In-process registry of subscriber queues, keyed by scan_id.
@@ -38,8 +46,19 @@ def _to_out(s: Scan) -> ScanOut:
 
 
 def _build_args(tool: str, raw: dict):
-    if tool == "nmap":
-        return NmapArgs(**raw)
+    try:
+        if tool == "nmap":
+            return NmapArgs(**raw)
+        if tool == "ffuf":
+            return FfufArgs(**raw)
+        if tool == "gobuster":
+            return GobusterArgs(**raw)
+        if tool == "whatweb":
+            return WhatwebArgs(**raw)
+        if tool == "subfinder":
+            return SubfinderArgs(**raw)
+    except (TypeError, ValueError) as e:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(e))
     raise HTTPException(status.HTTP_400_BAD_REQUEST, f"unknown tool {tool!r}")
 
 
@@ -69,7 +88,7 @@ def start_scan(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "host not found")
 
     wrapper = WRAPPERS[body.tool]
-    args = _build_args(body.tool, body.args.model_dump())
+    args = _build_args(body.tool, body.args)
     try:
         cmd = wrapper.build_command(args, egress=body.egress, proxy=proxy)
     except (InvalidInputError, ValueError) as e:
@@ -81,7 +100,7 @@ def start_scan(
         engagement_id=body.engagement_id,
         host_id=body.host_id,
         tool=body.tool,
-        args_json=json.dumps(body.args.model_dump()),
+        args_json=json.dumps(body.args),
         command=redacted,
         egress=body.egress,
         status="queued",
