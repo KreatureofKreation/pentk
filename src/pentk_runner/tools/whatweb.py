@@ -31,15 +31,15 @@ class WhatwebWrapper:
     name = "whatweb"
 
     def build_command(self, args: WhatwebArgs, egress: str, proxy: ProxyConfig | None) -> list[str]:
-        validate_http_url(args.target_url)
-        host = urlparse(args.target_url).hostname or ""
+        url = validate_http_url(args.target_url)
+        host = urlparse(url).hostname or ""
         validate_target_address(host)
         cmd: list[str] = [
             "whatweb",
             "-a", str(args.aggression),
             "--log-json=-",
             "--quiet",
-            args.target_url,
+            url,
         ]
         return apply_egress(cmd, egress, proxy)
 
@@ -47,8 +47,8 @@ class WhatwebWrapper:
         if not raw_stdout.strip():
             return []
         findings: list[Finding] = []
-        for line in raw_stdout.splitlines():
-            line = line.strip()
+        for raw_line in raw_stdout.splitlines():
+            line = raw_line.strip()
             if not line:
                 continue
             try:
@@ -63,8 +63,10 @@ class WhatwebWrapper:
             for plugin_name, info in plugins.items():
                 if not isinstance(info, dict):
                     continue
-                versions = info.get("version") if isinstance(info.get("version"), list) else []
-                strings = info.get("string") if isinstance(info.get("string"), list) else []
+                v = info.get("version")
+                versions = v if isinstance(v, list) else []
+                s = info.get("string")
+                strings = s if isinstance(s, list) else []
                 findings.append(Finding(
                     kind="web_technology",
                     data={

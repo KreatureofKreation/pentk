@@ -36,14 +36,10 @@ def test_build_command_aggression_4():
     assert cmd[idx + 1] == "4"
 
 
-def test_build_command_rejects_aggression_2():
+@pytest.mark.parametrize("agg", [0, -1, 2, 5, "1"])
+def test_build_command_rejects_bad_aggression(agg):
     with pytest.raises(ValueError):
-        WhatwebArgs(target_url="http://10.0.0.5", aggression=2)
-
-
-def test_build_command_rejects_aggression_5():
-    with pytest.raises(ValueError):
-        WhatwebArgs(target_url="http://10.0.0.5", aggression=5)
+        WhatwebArgs(target_url="http://10.0.0.5", aggression=agg)  # type: ignore[arg-type]
 
 
 def test_build_command_privado_uses_proxychains():

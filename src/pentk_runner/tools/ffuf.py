@@ -39,10 +39,10 @@ class FfufWrapper:
     name = "ffuf"
 
     def build_command(self, args: FfufArgs, egress: str, proxy: ProxyConfig | None) -> list[str]:
-        validate_http_url(args.target_url)
-        if "FUZZ" not in args.target_url:
+        url = validate_http_url(args.target_url)
+        if "FUZZ" not in url:
             raise ValueError("ffuf target_url must contain 'FUZZ' substring")
-        host = urlparse(args.target_url).hostname or ""
+        host = urlparse(url).hostname or ""
         validate_target_address(host)
 
         validate_wordlist_path(args.wordlist)
@@ -56,7 +56,7 @@ class FfufWrapper:
 
         cmd: list[str] = [
             "ffuf",
-            "-u", args.target_url,
+            "-u", url,
             "-w", args.wordlist,
             "-mc", args.match_codes,
             "-t", str(args.threads),

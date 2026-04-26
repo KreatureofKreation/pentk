@@ -66,10 +66,11 @@ class GobusterWrapper:
                     f"dns target must be a bare hostname/IP, not a URL: {args.target!r}"
                 )
             validate_target_address(args.target)
+            target = args.target
         else:
             # dir / vhost: target is a URL.
-            validate_http_url(args.target)
-            host = urlparse(args.target).hostname or ""
+            target = validate_http_url(args.target)
+            host = urlparse(target).hostname or ""
             validate_target_address(host)
 
         validate_wordlist_path(args.wordlist)
@@ -81,9 +82,9 @@ class GobusterWrapper:
 
         cmd: list[str] = ["gobuster", args.mode]
         if args.mode == "dns":
-            cmd.extend(["-d", args.target])
+            cmd.extend(["-d", target])
         else:
-            cmd.extend(["-u", args.target])
+            cmd.extend(["-u", target])
         cmd.extend([
             "-w", args.wordlist,
             "-t", str(args.threads),
