@@ -45,21 +45,32 @@ def _to_out(s: Scan) -> ScanOut:
     )
 
 
+_ARGS_BUILDERS = {
+    "nmap": NmapArgs,
+    "ffuf": FfufArgs,
+    "gobuster": GobusterArgs,
+    "whatweb": WhatwebArgs,
+    "subfinder": SubfinderArgs,
+}
+
+
 def _build_args(tool: str, raw: dict):
+    # ScanIn.tool is a strict Literal of the 5 keys above; pydantic returns 422
+    # for anything else, so KeyError here would only happen if the Literal drifts
+    # out of sync with this dispatch table (a caller bug, not user input).
+    cls = _ARGS_BUILDERS[tool]
     try:
-        if tool == "nmap":
-            return NmapArgs(**raw)
-        if tool == "ffuf":
-            return FfufArgs(**raw)
-        if tool == "gobuster":
-            return GobusterArgs(**raw)
-        if tool == "whatweb":
-            return WhatwebArgs(**raw)
-        if tool == "subfinder":
-            return SubfinderArgs(**raw)
+        return cls(**raw)
     except (TypeError, ValueError) as e:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(e))
-    raise HTTPException(status.HTTP_400_BAD_REQUEST, f"unknown tool {tool!r}")
+        msg = str(e)
+        # Strip "ClassName.__init__() " prefix so we don't leak internal dataclass
+        # names in the 400 response body.
+        if "__init__()" in msg:
+            msg = msg.split("__init__() ", 1)[-1]
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            f"invalid args for {tool!r}: {msg}",
+        )
 
 
 def _spawn_in_background(scan_id: int, cmd: list[str]) -> None:
@@ -96,13 +107,18 @@ def start_scan(
 
     redacted = redact_proxy_url(" ".join(cmd))
 
+    # subfinder hard-overrides egress to direct (passive OSINT — see
+    # SubfinderWrapper docstring). Persist what actually ran so DB queries
+    # filtering by egress return accurate results.
+    effective_egress = "direct" if body.tool == "subfinder" else body.egress
+
     scan = Scan(
         engagement_id=body.engagement_id,
         host_id=body.host_id,
         tool=body.tool,
         args_json=json.dumps(body.args),
         command=redacted,
-        egress=body.egress,
+        egress=effective_egress,
         status="queued",
     )
     session.add(scan)

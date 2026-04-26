@@ -148,8 +148,6 @@ def test_websocket_streams_existing_output_then_closes(tmp_home, monkeypatch):
 def test_start_ffuf_scan(tmp_home, monkeypatch, tmp_path):
     from pentk_api.routers import scans as scans_router
     monkeypatch.setattr(scans_router, "_spawn_in_background", lambda *a, **kw: None)
-    wl = tmp_path / "wl.txt"
-    wl.write_text("admin\n")
     monkeypatch.setenv("PENTK_HOME", str(tmp_path))
     (tmp_path / "wordlists").mkdir(exist_ok=True)
     wl_in_home = tmp_path / "wordlists" / "wl.txt"
@@ -227,7 +225,9 @@ def test_start_subfinder_scan(tmp_home, monkeypatch):
 
 
 def test_start_subfinder_with_privado_still_runs_direct(tmp_home, monkeypatch):
-    """The wrapper forces direct egress even when caller asks for privado."""
+    """subfinder hard-overrides egress to direct; the persisted Scan.egress
+    column must reflect what actually ran (not the caller's requested value)
+    so DB queries filtering by egress return accurate results."""
     from pentk_api.routers import scans as scans_router
     monkeypatch.setattr(scans_router, "_spawn_in_background", lambda *a, **kw: None)
 
@@ -240,10 +240,33 @@ def test_start_subfinder_with_privado_still_runs_direct(tmp_home, monkeypatch):
         "args": {"domain": "example.com"},
     })
     assert r.status_code == 202, r.text
-    # Egress field reflects what the caller asked for; the wrapper's override is
-    # baked into the persisted command string.
+    # The persisted egress reflects the actual run, not the request body.
+    assert r.json()["egress"] == "direct"
+    # And the command string proves no proxy was wired in.
     assert "proxychains4" not in r.json()["command"]
     assert "--proxy" not in r.json()["command"]
+
+
+def test_start_scan_invalid_args_does_not_leak_dataclass_names(tmp_home):
+    """Regression for code-review #1: 400 bodies must not expose internal
+    dataclass class names like 'FfufArgs' or 'WhatwebArgs'."""
+    client = TestClient(create_app())
+    e, _ = _setup(client)
+    # whatweb requires target_url; omit it to trigger TypeError from the dataclass.
+    r = client.post("/api/scans", json={
+        "engagement_id": e["id"],
+        "tool": "whatweb",
+        "egress": "direct",
+        "args": {},
+    })
+    assert r.status_code == 400, r.text
+    body = r.text
+    assert "WhatwebArgs" not in body
+    assert "FfufArgs" not in body
+    assert "__init__" not in body
+    # And it should still describe the actual problem.
+    assert "target_url" in body
+    assert "whatweb" in body
 
 
 def test_start_ffuf_invalid_target_url_returns_400(tmp_home, monkeypatch, tmp_path):
