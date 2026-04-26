@@ -14,8 +14,18 @@ from pentk_core.validators import (
 from pentk_runner.egress import apply_egress
 from pentk_runner.tools.base import Finding
 
-_EXT_RE = re.compile(r"^[a-z0-9,]{1,64}$")
-_CODES_RE = re.compile(r"^[0-9,]{1,64}$")
+# Extensions/codes: non-empty comma-separated tokens, no leading/trailing/double commas.
+# Length cap is enforced separately so the regex stays simple to read.
+_EXT_RE = re.compile(r"^[a-z0-9]+(,[a-z0-9]+)*$")
+_CODES_RE = re.compile(r"^[0-9]+(,[0-9]+)*$")
+_MAX_LIST_LEN = 64
+
+# Mirrors validate_target_address's blocked set: NUL, whitespace, shell metachars,
+# quotes, redirection, backslash. ffuf will splat the URL into log lines / request
+# paths so smuggled control chars or extra params change tool behavior even though
+# we use create_subprocess_exec (no shell).
+_URL_BLOCKED_CHARS = "\x00\n\r\t ;&|`$<>\"'\\"
+_ALLOWED_URL_SCHEMES = {"http", "https"}
 
 
 @dataclass(frozen=True)
@@ -35,16 +45,27 @@ class FfufWrapper:
     name = "ffuf"
 
     def build_command(self, args: FfufArgs, egress: str, proxy: ProxyConfig | None) -> list[str]:
+        if not isinstance(args.target_url, str):
+            raise ValueError("target_url must be a string")
+        if any(c in args.target_url for c in _URL_BLOCKED_CHARS):
+            raise ValueError(f"target_url contains invalid characters: {args.target_url!r}")
         if "FUZZ" not in args.target_url:
             raise ValueError("ffuf target_url must contain 'FUZZ' substring")
-        host = urlparse(args.target_url).hostname or ""
+        parsed = urlparse(args.target_url)
+        if parsed.scheme not in _ALLOWED_URL_SCHEMES:
+            raise ValueError(
+                f"target_url scheme must be http or https, got {parsed.scheme!r}"
+            )
+        host = parsed.hostname or ""
         validate_target_address(host)
 
         validate_wordlist_path(args.wordlist)
 
-        if args.extensions is not None and not _EXT_RE.match(args.extensions):
+        if args.extensions is not None and (
+            len(args.extensions) > _MAX_LIST_LEN or not _EXT_RE.match(args.extensions)
+        ):
             raise ValueError(f"invalid extensions {args.extensions!r}")
-        if not _CODES_RE.match(args.match_codes):
+        if len(args.match_codes) > _MAX_LIST_LEN or not _CODES_RE.match(args.match_codes):
             raise ValueError(f"invalid match_codes {args.match_codes!r}")
 
         cmd: list[str] = [
@@ -79,15 +100,23 @@ class FfufWrapper:
             url = r.get("url")
             if not isinstance(url, str):
                 continue
+            host = r.get("host")
             findings.append(Finding(
                 kind="http_endpoint",
                 data={
                     "url": url,
-                    "status": int(r.get("status", 0)),
-                    "length": int(r.get("length", 0)),
-                    "words": int(r.get("words", 0)),
+                    "status": _safe_int(r.get("status")),
+                    "length": _safe_int(r.get("length")),
+                    "words": _safe_int(r.get("words")),
                     "content_type": r.get("content-type"),
                 },
-                host_address=r.get("host"),
+                host_address=host if isinstance(host, str) else None,
             ))
         return findings
+
+
+def _safe_int(value: object) -> int:
+    try:
+        return int(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return 0

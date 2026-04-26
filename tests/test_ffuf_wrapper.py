@@ -99,6 +99,128 @@ def test_build_command_threads_clamped_to_range(tmp_home):
         FfufArgs(target_url="http://t/FUZZ", wordlist=str(wl), threads=999)
 
 
+# --- Important Issue 1: target_url validator gate ------------------------
+
+@pytest.mark.parametrize("bad_url", [
+    "http://10.0.0.5/FUZZ\n",          # newline (the empirical bypass)
+    "http://10.0.0.5/FUZZ\r",          # CR
+    "http://10.0.0.5/FUZZ\t",          # tab
+    "http://10.0.0.5/FUZZ\x00",        # NUL truncates
+    "http://10.0.0.5/FUZZ;ls",         # semicolon
+    "http://10.0.0.5/FUZZ&id",         # ampersand
+    "http://10.0.0.5/FUZZ|cat",        # pipe
+    "http://10.0.0.5/FUZZ`whoami`",    # backtick
+    "http://10.0.0.5/FUZZ$x",          # dollar
+    "http://10.0.0.5/FUZZ<x",          # redirect <
+    "http://10.0.0.5/FUZZ>x",          # redirect >
+    'http://10.0.0.5/FUZZ"x',          # double quote
+    "http://10.0.0.5/FUZZ'x",          # single quote
+    "http://10.0.0.5/FUZZ\\x",         # backslash
+    "http://10.0.0.5/FU ZZ",           # space (also kills FUZZ marker)
+])
+def test_build_command_rejects_target_url_with_blocked_chars(tmp_home, bad_url):
+    """target_url must reject newline / NUL / shell metachars even when
+    urlparse().hostname still parses cleanly. (Important Issue 1.)"""
+    wl = _make_wordlist(tmp_home)
+    args = FfufArgs(target_url=bad_url, wordlist=str(wl))
+    with pytest.raises(ValueError):
+        FfufWrapper().build_command(args, egress="direct", proxy=None)
+
+
+@pytest.mark.parametrize("bad_url", [
+    "ftp://10.0.0.5/FUZZ",
+    "file:///etc/passwd/FUZZ",
+    "javascript:FUZZ",
+    "//10.0.0.5/FUZZ",                  # no scheme at all
+    "10.0.0.5/FUZZ",                    # no scheme at all
+])
+def test_build_command_rejects_target_url_with_disallowed_scheme(tmp_home, bad_url):
+    """Only http/https schemes are accepted. (Important Issue 1.)"""
+    wl = _make_wordlist(tmp_home)
+    args = FfufArgs(target_url=bad_url, wordlist=str(wl))
+    with pytest.raises(ValueError):
+        FfufWrapper().build_command(args, egress="direct", proxy=None)
+
+
+def test_build_command_rejects_nonstring_target_url(tmp_home):
+    """Defensive guard against a non-string target_url leaking past the
+    dataclass (e.g. someone bypassing frozen= with object.__setattr__).
+    (Important Issue 1, defense-in-depth.)"""
+    wl = _make_wordlist(tmp_home)
+    args = FfufArgs(target_url="http://10.0.0.5/FUZZ", wordlist=str(wl))
+    object.__setattr__(args, "target_url", 12345)  # bypass frozen=True
+    with pytest.raises(ValueError):
+        FfufWrapper().build_command(args, egress="direct", proxy=None)
+
+
+def test_build_command_accepts_https_scheme(tmp_home):
+    """https is also a valid scheme alongside http."""
+    wl = _make_wordlist(tmp_home)
+    args = FfufArgs(target_url="https://10.0.0.5/FUZZ", wordlist=str(wl))
+    cmd = FfufWrapper().build_command(args, egress="direct", proxy=None)
+    assert "https://10.0.0.5/FUZZ" in cmd
+
+
+# --- Important Issue 2: extensions/match_codes regex tightening ---------
+
+@pytest.mark.parametrize("bad_ext", [
+    "",            # empty rejected by Optional logic only if not None; keep separate
+    ",",           # comma only
+    ",,,",         # multiple commas only
+    ",php",        # leading comma
+    "php,",        # trailing comma
+    "php,,html",   # double comma
+    "a" * 65,      # exceeds length cap
+])
+def test_build_command_rejects_malformed_extensions(tmp_home, bad_ext):
+    """Comma-only / leading-comma / double-comma extensions must be rejected
+    at the validator boundary. (Important Issue 2.)"""
+    wl = _make_wordlist(tmp_home)
+    args = FfufArgs(
+        target_url="http://10.0.0.5/FUZZ",
+        wordlist=str(wl),
+        extensions=bad_ext,
+    )
+    with pytest.raises(ValueError):
+        FfufWrapper().build_command(args, egress="direct", proxy=None)
+
+
+@pytest.mark.parametrize("bad_codes", [
+    "",            # empty
+    ",",           # comma only
+    ",200",        # leading comma
+    "200,",        # trailing comma
+    "200,,301",    # double comma
+    ",200,",       # surrounded by commas
+    "1" * 65,      # exceeds length cap
+])
+def test_build_command_rejects_malformed_match_codes(tmp_home, bad_codes):
+    """Comma-only / leading-comma / double-comma match_codes must be rejected
+    at the validator boundary. (Important Issue 2.)"""
+    wl = _make_wordlist(tmp_home)
+    args = FfufArgs(
+        target_url="http://10.0.0.5/FUZZ",
+        wordlist=str(wl),
+        match_codes=bad_codes,
+    )
+    with pytest.raises(ValueError):
+        FfufWrapper().build_command(args, egress="direct", proxy=None)
+
+
+def test_build_command_accepts_single_extension_and_code(tmp_home):
+    """Single tokens (no commas) remain valid."""
+    wl = _make_wordlist(tmp_home)
+    args = FfufArgs(
+        target_url="http://10.0.0.5/FUZZ",
+        wordlist=str(wl),
+        extensions="php",
+        match_codes="200",
+    )
+    cmd = FfufWrapper().build_command(args, egress="direct", proxy=None)
+    assert "php" in cmd
+    assert "200" in cmd
+
+
 # --- parse_output ---------------------------------------------------------
 
 def test_parse_output_extracts_findings():
@@ -136,6 +258,32 @@ def test_parse_output_skips_non_dict_result_entries():
     findings = FfufWrapper().parse_output(raw, "")
     assert len(findings) == 1
     assert findings[0].data["url"] == "http://10.0.0.5/ok"
+
+
+def test_parse_output_tolerates_garbage_int_fields():
+    """status/length/words may be non-numeric in malformed JSON; parser must
+    fall back to 0 instead of raising. (Minor 3.)"""
+    raw = (
+        '{"results": [{"url": "http://10.0.0.5/x",'
+        '"status": "abc", "length": null, "words": [],'
+        '"host": "10.0.0.5"}]}'
+    )
+    findings = FfufWrapper().parse_output(raw, "")
+    assert len(findings) == 1
+    assert findings[0].data["status"] == 0
+    assert findings[0].data["length"] == 0
+    assert findings[0].data["words"] == 0
+
+
+def test_parse_output_drops_nonstring_host():
+    """host_address must be None when source `host` is not a string. (Minor 5.)"""
+    raw = (
+        '{"results": [{"url": "http://10.0.0.5/x",'
+        '"status": 200, "length": 1, "words": 1, "host": 12345}]}'
+    )
+    findings = FfufWrapper().parse_output(raw, "")
+    assert len(findings) == 1
+    assert findings[0].host_address is None
 
 
 def test_parse_output_skips_results_with_missing_or_nonstring_url():
