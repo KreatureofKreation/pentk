@@ -67,7 +67,9 @@ class RevshellWrapper:
     name = "revshell"
 
     def build_command(self, args: RevshellArgs, egress: str, proxy: ProxyConfig | None) -> list[str]:
-        # No actual subprocess work - we run `true` so the runner pipeline still fires.
+        # revshell is always direct (per Plan 3 design); egress/proxy are accepted to satisfy
+        # the ToolWrapper Protocol but intentionally ignored. We run `true` so the runner pipeline
+        # still fires and parse_output (called via the Task 4 runner extension) does the real work.
         return apply_egress(["true"], "direct", None)
 
     def parse_output(self, raw_stdout: str, raw_stderr: str, *, _args: RevshellArgs | None = None) -> list[Finding]:
@@ -83,4 +85,6 @@ class RevshellWrapper:
                 "lport": _args.lport,
                 "payload": payload,
             },
+            # host_address intentionally None: revshell is a generator, not a finding about a host.
+            # The lhost in `data` is the callback target, not the *exploited* host.
         )]
