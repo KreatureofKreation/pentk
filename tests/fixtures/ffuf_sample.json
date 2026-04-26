@@ -1,0 +1,32 @@
+{
+  "commandline": "ffuf -u http://10.0.0.5/FUZZ -w common.txt",
+  "time": "2026-04-26T08:00:00Z",
+  "results": [
+    {
+      "input": {"FUZZ": "admin"},
+      "position": 0,
+      "status": 301,
+      "length": 178,
+      "words": 7,
+      "lines": 9,
+      "content-type": "text/html",
+      "redirectlocation": "http://10.0.0.5/admin/",
+      "duration": 12345678,
+      "url": "http://10.0.0.5/admin",
+      "host": "10.0.0.5"
+    },
+    {
+      "input": {"FUZZ": "robots.txt"},
+      "position": 1,
+      "status": 200,
+      "length": 24,
+      "words": 2,
+      "lines": 2,
+      "content-type": "text/plain",
+      "redirectlocation": "",
+      "duration": 1234567,
+      "url": "http://10.0.0.5/robots.txt",
+      "host": "10.0.0.5"
+    }
+  ]
+}
