@@ -1,23 +1,9 @@
 import socket
 import subprocess
 import sys
-import threading
 import time
 
 import pytest
-
-
-def _wait_for_listening(proc, timeout=5.0):
-    """Read helper stdout line-by-line until LISTENING_ON appears or timeout."""
-    deadline = time.time() + timeout
-    while time.time() < deadline:
-        line = proc.stdout.readline()
-        if not line:
-            time.sleep(0.05)
-            continue
-        if line.startswith("LISTENING_ON"):
-            return int(line.strip().split()[1])
-    raise RuntimeError("helper did not announce LISTENING_ON within timeout")
 
 
 def _free_port():
@@ -30,23 +16,81 @@ def _free_port():
 
 
 @pytest.mark.integration
-def test_helper_announces_listening_then_accepts_and_echoes():
+def test_helper_bridges_tcp_and_unix_socket():
+    """End-to-end: helper accepts TCP + Unix socket, splices bytes both ways."""
     port = _free_port()
     proc = subprocess.Popen(
         [sys.executable, "-m", "pentk_runner.listener_helper", str(port)],
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1,
     )
     try:
-        announced = _wait_for_listening(proc)
-        assert announced == port
+        # Wait for both LISTENING_ON and BRIDGE_READY.
+        bridge_path = None
+        listening = False
+        deadline = time.time() + 5.0
+        while time.time() < deadline and (bridge_path is None or not listening):
+            line = proc.stdout.readline()
+            if not line:
+                time.sleep(0.05)
+                continue
+            if line.startswith("LISTENING_ON"):
+                listening = True
+            elif line.startswith("BRIDGE_READY"):
+                bridge_path = line.strip().split()[1]
+        assert listening and bridge_path is not None
 
-        # Connect and send some bytes; helper should echo into the PTY,
-        # which feeds back to the socket via the splice loop.
-        client = socket.socket()
-        client.connect(("127.0.0.1", port))
-        client.sendall(b"echo hello\n")
-        time.sleep(0.5)
-        client.close()
+        # Connect "target" to TCP port.
+        target = socket.socket()
+        target.connect(("127.0.0.1", port))
+
+        # Wait for CLIENT_CONNECTED marker.
+        line = proc.stdout.readline()
+        assert line.startswith("CLIENT_CONNECTED")
+
+        # Connect "browser WS bridge" to Unix socket.
+        ws = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        ws.connect(bridge_path)
+
+        # Wait for WS_ATTACHED marker.
+        line = proc.stdout.readline()
+        assert line.startswith("WS_ATTACHED")
+
+        # Send bytes target → ws (target writes, ws should receive).
+        target.sendall(b"hello-from-target\n")
+        time.sleep(0.3)
+        ws.settimeout(1.0)
+        received = b""
+        while True:
+            try:
+                chunk = ws.recv(4096)
+                if not chunk:
+                    break
+                received += chunk
+                if b"hello-from-target" in received:
+                    break
+            except socket.timeout:
+                break
+        assert b"hello-from-target" in received
+
+        # Send bytes ws → target.
+        ws.sendall(b"reply-from-ws\n")
+        time.sleep(0.3)
+        target.settimeout(1.0)
+        received = b""
+        while True:
+            try:
+                chunk = target.recv(4096)
+                if not chunk:
+                    break
+                received += chunk
+                if b"reply-from-ws" in received:
+                    break
+            except socket.timeout:
+                break
+        assert b"reply-from-ws" in received
+
+        ws.close()
+        target.close()
     finally:
         proc.terminate()
         proc.wait(timeout=3)
