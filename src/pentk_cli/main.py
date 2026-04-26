@@ -8,10 +8,23 @@ from pathlib import Path
 
 
 def cmd_init(_args: argparse.Namespace) -> int:
+    from importlib.resources import files
     from pentk_core.config import load_config
     cfg = load_config()  # creates config.toml + ~/.pentk/ if missing
     for sub in ("wordlists", "loot", "screenshots", "payloads", "logs", "backups"):
         (cfg.home / sub).mkdir(parents=True, exist_ok=True)
+
+    # Copy bundled starter wordlists, never overwriting user files.
+    seeds = files("pentk_core.seeds.wordlists")
+    dest_dir = cfg.home / "wordlists"
+    for entry in seeds.iterdir():
+        if entry.name.startswith("__") or not entry.name.endswith(".txt"):
+            continue
+        dest = dest_dir / entry.name
+        if dest.exists():
+            continue
+        dest.write_text(entry.read_text(encoding="utf-8"), encoding="utf-8")
+
     print(f"pentk initialized at {cfg.home}")
     print(f"Edit {cfg.home / 'config.toml'} to change defaults.")
     print("Set PENTK_PROXY_USER and PENTK_PROXY_PASS in your environment (or .env) for Privado.")
