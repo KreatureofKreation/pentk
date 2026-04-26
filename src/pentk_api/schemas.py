@@ -75,3 +75,7 @@ class EgressCheckOut(BaseModel):
     privado_ok: bool
     tunnel_leaks: bool
     banner: str
+
+
+class LhostSuggestOut(BaseModel):
+    lhost: Optional[str]
