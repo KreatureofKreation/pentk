@@ -1,11 +1,13 @@
 import asyncio
+import json
 from datetime import datetime, timezone
 
 import pytest
 from sqlalchemy import select
 
-from pentk_core.models import Engagement, Scan, ScanOutput
+from pentk_core.models import Engagement, Finding, Scan, ScanOutput
 from pentk_runner.runner import ScanRunner, SubscriberQueue
+from pentk_runner.tools.base import Finding as RunnerFinding
 
 
 @pytest.fixture
@@ -72,3 +74,48 @@ def test_runner_publishes_to_subscriber(db_session, queued_scan):
     assert any("from-runner" in line.chunk for line in drained)
     # Final sentinel should be present
     assert any(line.is_done for line in drained)
+
+
+def test_runner_persists_findings_from_parse_output(db_session, queued_scan):
+    """When the runner is given a wrapper + args, it calls parse_output after
+    the subprocess exits and persists each Finding to the finding table."""
+
+    class FakeWrapper:
+        name = "fake"
+        def build_command(self, args, egress, proxy):
+            return ["echo", "x"]
+        def parse_output(self, raw_stdout, raw_stderr, *, _args=None):
+            return [
+                RunnerFinding(kind="open_port", data={"port": 22}),
+                RunnerFinding(kind="open_port", data={"port": 80}),
+            ]
+
+    runner = ScanRunner(session_factory=lambda: db_session)
+    asyncio.run(runner.run(
+        scan_id=queued_scan.id,
+        cmd=["echo", "x"],
+        subscriber=SubscriberQueue(),
+        wrapper=FakeWrapper(),
+        wrapper_args=None,
+    ))
+
+    rows = db_session.scalars(
+        select(Finding).where(Finding.scan_id == queued_scan.id)
+    ).all()
+    assert len(rows) == 2
+    kinds = {r.kind for r in rows}
+    assert kinds == {"open_port"}
+    ports = sorted(json.loads(r.data_json)["port"] for r in rows)
+    assert ports == [22, 80]
+
+
+def test_runner_skips_parse_output_when_no_wrapper(db_session, queued_scan):
+    """Backward compat — runner.run can be called without wrapper kwargs."""
+    runner = ScanRunner(session_factory=lambda: db_session)
+    asyncio.run(runner.run(
+        scan_id=queued_scan.id,
+        cmd=["echo", "x"],
+        subscriber=SubscriberQueue(),
+    ))
+    rows = db_session.scalars(select(Finding).where(Finding.scan_id == queued_scan.id)).all()
+    assert rows == []

@@ -73,7 +73,7 @@ def _build_args(tool: str, raw: dict):
         )
 
 
-def _spawn_in_background(scan_id: int, cmd: list[str]) -> None:
+def _spawn_in_background(scan_id: int, cmd: list[str], wrapper=None, wrapper_args=None) -> None:
     """Run the scan in a background asyncio loop on a dedicated thread.
     Tests patch this with a no-op."""
     _, Factory = _engine_and_factory()
@@ -82,7 +82,10 @@ def _spawn_in_background(scan_id: int, cmd: list[str]) -> None:
     runner = ScanRunner(session_factory=Factory)
 
     def _target():
-        asyncio.run(runner.run(scan_id=scan_id, cmd=cmd, subscriber=sub))
+        asyncio.run(runner.run(
+            scan_id=scan_id, cmd=cmd, subscriber=sub,
+            wrapper=wrapper, wrapper_args=wrapper_args,
+        ))
 
     threading.Thread(target=_target, daemon=True).start()
 
@@ -125,7 +128,7 @@ def start_scan(
     session.commit()
     session.refresh(scan)
 
-    _spawn_in_background(scan.id, cmd)
+    _spawn_in_background(scan.id, cmd, wrapper=wrapper, wrapper_args=args)
     return _to_out(scan)
 
 
