@@ -378,3 +378,39 @@ def test_msfvenom_engagement_id_injected_when_missing(tmp_home, monkeypatch):
     })
     # No engagement_id in args, should still 202 because router injects it.
     assert r.status_code == 202, r.text
+
+
+def test_listener_ws_route_exists(tmp_home, monkeypatch):
+    """Smoke test that /ws/listener/{id} accepts a connection (sidecar
+    file is created by the helper at runtime; for the test we pre-create
+    it with a fd pointing at a throwaway pipe so the route doesn't blow
+    up trying to read from it)."""
+    import os
+    from pentk_api.routers import scans as scans_router
+    monkeypatch.setattr(scans_router, "_spawn_in_background", lambda *a, **kw: None)
+
+    client = TestClient(create_app())
+    e, _ = _setup(client)
+    r = client.post("/api/scans", json={
+        "engagement_id": e["id"], "tool": "listener", "egress": "direct",
+        "args": {"lport": 14444},
+    })
+    sid = r.json()["id"]
+
+    # Pre-create the sidecar with a benign fd (a pipe we own).
+    rfd, wfd = os.pipe()
+    sidecar = "/tmp/pentk_listener_14444.fd"
+    try:
+        with open(sidecar, "w") as f:
+            f.write(str(rfd))
+        with client.websocket_connect(f"/ws/listener/{sid}") as ws:
+            # Send a byte; expect no immediate response, just that the connection holds.
+            ws.send_bytes(b"x")
+            # Close client-side immediately
+    finally:
+        try: os.close(rfd)
+        except OSError: pass
+        try: os.close(wfd)
+        except OSError: pass
+        try: os.unlink(sidecar)
+        except OSError: pass

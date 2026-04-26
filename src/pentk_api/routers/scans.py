@@ -209,3 +209,89 @@ async def scan_ws(websocket: WebSocket, sid: int) -> None:
                 return
     except WebSocketDisconnect:
         return
+
+
+import asyncio as _asyncio
+import os as _os
+
+
+@ws_router.websocket("/ws/listener/{sid}")
+async def listener_ws(websocket: WebSocket, sid: int) -> None:
+    await websocket.accept()
+    _, Factory = _engine_and_factory()
+    with Factory() as s:
+        scan = s.get(Scan, sid)
+        if scan is None or scan.tool != "listener":
+            await websocket.send_json({"type": "error", "message": "no such listener scan"})
+            return
+        # Resolve the lport from the persisted command (or args_json).
+        try:
+            args_dict = json.loads(scan.args_json)
+            lport = int(args_dict.get("lport", 4444))
+        except (ValueError, TypeError):
+            lport = 4444
+
+    sidecar = f"/tmp/pentk_listener_{lport}.fd"
+    # Wait up to 3 seconds for the helper to drop the sidecar file.
+    deadline = _asyncio.get_event_loop().time() + 3.0
+    pty_fd = None
+    while _asyncio.get_event_loop().time() < deadline:
+        try:
+            with open(sidecar) as f:
+                pty_fd = int(f.read().strip())
+            break
+        except (FileNotFoundError, ValueError):
+            await _asyncio.sleep(0.1)
+    if pty_fd is None:
+        await websocket.send_json({"type": "error", "message": "listener not ready"})
+        return
+
+    # Pipe both ways concurrently using loop.add_reader (non-blocking) instead
+    # of run_in_executor, because a thread blocked in os.read can't be cancelled
+    # and would prevent the event loop's executor from shutting down.
+    loop = _asyncio.get_event_loop()
+    incoming: _asyncio.Queue = _asyncio.Queue()
+
+    try:
+        _os.set_blocking(pty_fd, False)
+    except OSError:
+        pass
+
+    def _on_pty_read():
+        try:
+            data = _os.read(pty_fd, 4096)
+        except (OSError, BlockingIOError):
+            data = b""
+        incoming.put_nowait(data)
+
+    loop.add_reader(pty_fd, _on_pty_read)
+
+    async def pty_to_ws():
+        try:
+            while True:
+                data = await incoming.get()
+                if not data:
+                    return
+                await websocket.send_bytes(data)
+        except (OSError, WebSocketDisconnect):
+            return
+
+    async def ws_to_pty():
+        try:
+            while True:
+                msg = await websocket.receive_bytes()
+                _os.write(pty_fd, msg)
+        except (WebSocketDisconnect, OSError):
+            return
+
+    tasks = [_asyncio.create_task(pty_to_ws()), _asyncio.create_task(ws_to_pty())]
+    try:
+        await _asyncio.wait(tasks, return_when=_asyncio.FIRST_COMPLETED)
+    finally:
+        for t in tasks:
+            if not t.done():
+                t.cancel()
+        try:
+            loop.remove_reader(pty_fd)
+        except (OSError, ValueError):
+            pass
