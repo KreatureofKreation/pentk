@@ -289,3 +289,92 @@ def test_start_ffuf_invalid_target_url_returns_400(tmp_home, monkeypatch, tmp_pa
         },
     })
     assert r.status_code == 400
+
+
+def test_start_revshell_scan(tmp_home, monkeypatch):
+    from pentk_api.routers import scans as scans_router
+    monkeypatch.setattr(scans_router, "_spawn_in_background", lambda *a, **kw: None)
+
+    client = TestClient(create_app())
+    e, _ = _setup(client)
+    r = client.post("/api/scans", json={
+        "engagement_id": e["id"],
+        "tool": "revshell",
+        "egress": "direct",
+        "args": {"language": "bash", "lhost": "10.0.0.5", "lport": 4444},
+    })
+    assert r.status_code == 202, r.text
+    assert r.json()["tool"] == "revshell"
+
+
+def test_start_msfvenom_scan(tmp_home, monkeypatch):
+    from pentk_api.routers import scans as scans_router
+    monkeypatch.setattr(scans_router, "_spawn_in_background", lambda *a, **kw: None)
+
+    client = TestClient(create_app())
+    e, _ = _setup(client)
+    r = client.post("/api/scans", json={
+        "engagement_id": e["id"],
+        "tool": "msfvenom",
+        "egress": "direct",
+        "args": {
+            "payload_type": "linux/x64/shell_reverse_tcp",
+            "lhost": "10.0.0.5",
+            "lport": 4444,
+            "format": "elf",
+            "out_filename": "rev.elf",
+        },
+    })
+    assert r.status_code == 202, r.text
+    assert r.json()["tool"] == "msfvenom"
+
+
+def test_start_listener_scan(tmp_home, monkeypatch):
+    from pentk_api.routers import scans as scans_router
+    monkeypatch.setattr(scans_router, "_spawn_in_background", lambda *a, **kw: None)
+
+    client = TestClient(create_app())
+    e, _ = _setup(client)
+    r = client.post("/api/scans", json={
+        "engagement_id": e["id"],
+        "tool": "listener",
+        "egress": "direct",
+        "args": {"lport": 4444},
+    })
+    assert r.status_code == 202, r.text
+    assert r.json()["tool"] == "listener"
+
+
+def test_start_revshell_with_public_lhost_returns_400(tmp_home, monkeypatch):
+    from pentk_api.routers import scans as scans_router
+    monkeypatch.setattr(scans_router, "_spawn_in_background", lambda *a, **kw: None)
+
+    client = TestClient(create_app())
+    e, _ = _setup(client)
+    r = client.post("/api/scans", json={
+        "engagement_id": e["id"],
+        "tool": "revshell",
+        "egress": "direct",
+        "args": {"language": "bash", "lhost": "8.8.8.8", "lport": 4444},
+    })
+    assert r.status_code == 400
+
+
+def test_msfvenom_engagement_id_injected_when_missing(tmp_home, monkeypatch):
+    """The router auto-injects engagement_id into msfvenom args."""
+    from pentk_api.routers import scans as scans_router
+    monkeypatch.setattr(scans_router, "_spawn_in_background", lambda *a, **kw: None)
+
+    client = TestClient(create_app())
+    e, _ = _setup(client)
+    r = client.post("/api/scans", json={
+        "engagement_id": e["id"],
+        "tool": "msfvenom",
+        "egress": "direct",
+        "args": {
+            "payload_type": "linux/x64/shell_reverse_tcp",
+            "lhost": "10.0.0.5", "lport": 4444, "format": "elf", "out_filename": "rev.elf",
+        },
+    })
+    # No engagement_id in args, should still 202 because router injects it.
+    assert r.status_code == 202, r.text

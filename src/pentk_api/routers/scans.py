@@ -18,7 +18,10 @@ from pentk_core.validators import InvalidInputError
 from pentk_runner.runner import ScanRunner, SubscriberQueue
 from pentk_runner.tools.ffuf import FfufArgs, FfufWrapper
 from pentk_runner.tools.gobuster import GobusterArgs, GobusterWrapper
+from pentk_runner.tools.listener import ListenerArgs, ListenerWrapper
+from pentk_runner.tools.msfvenom import MsfvenomArgs, MsfvenomWrapper
 from pentk_runner.tools.nmap import NmapArgs, NmapWrapper
+from pentk_runner.tools.revshell import RevshellArgs, RevshellWrapper
 from pentk_runner.tools.subfinder import SubfinderArgs, SubfinderWrapper
 from pentk_runner.tools.whatweb import WhatwebArgs, WhatwebWrapper
 
@@ -31,6 +34,9 @@ WRAPPERS = {
     "gobuster": GobusterWrapper(),
     "whatweb": WhatwebWrapper(),
     "subfinder": SubfinderWrapper(),
+    "revshell": RevshellWrapper(),
+    "msfvenom": MsfvenomWrapper(),
+    "listener": ListenerWrapper(),
 }
 
 # In-process registry of subscriber queues, keyed by scan_id.
@@ -51,6 +57,9 @@ _ARGS_BUILDERS = {
     "gobuster": GobusterArgs,
     "whatweb": WhatwebArgs,
     "subfinder": SubfinderArgs,
+    "revshell": RevshellArgs,
+    "msfvenom": MsfvenomArgs,
+    "listener": ListenerArgs,
 }
 
 
@@ -102,7 +111,10 @@ def start_scan(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "host not found")
 
     wrapper = WRAPPERS[body.tool]
-    args = _build_args(body.tool, body.args)
+    raw_args = dict(body.args)
+    if body.tool == "msfvenom":
+        raw_args.setdefault("engagement_id", body.engagement_id)
+    args = _build_args(body.tool, raw_args)
     try:
         cmd = wrapper.build_command(args, egress=body.egress, proxy=proxy)
     except (InvalidInputError, ValueError) as e:
