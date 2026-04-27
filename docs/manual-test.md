@@ -1,4 +1,4 @@
-# pentk Manual Test (cumulative through Plan 2)
+# pentk Manual Test (cumulative through Plan 3)
 
 Run after the unit suite passes. Verifies the full stack works on real hardware. Supersedes [manual-test-plan-1.md](manual-test-plan-1.md), which remains as the Plan 1 history.
 
@@ -86,3 +86,42 @@ Run the entire [Plan 1 manual test](manual-test-plan-1.md). Egress check + nmap 
 - For any 400 response from `/api/scans`, the body contains plain English (`invalid args for 'whatweb': missing target_url` style) and does NOT leak internal class names like `WhatwebArgs.__init__()`.
 
 If any criterion fails, file a bug before proceeding to Plan 3.
+
+## Plan 3 walkthroughs
+
+### Active engagement selector
+
+1. Open the app. Confirm the header shows "Active engagement:" with the dropdown populated.
+2. Pick an engagement; reload the page; confirm the same engagement is still selected (localStorage).
+
+### revshell
+
+1. Switch to **Generate revshell**. LHOST should auto-fill with your Tailscale IP.
+2. Pick `bash`, leave LPORT at 4444, click Generate.
+3. The terminal pane shows the rendered one-liner. Copy it manually.
+
+### Listener
+
+1. Switch to **Listener**, port 4444 (matches the revshell), click Start listener.
+2. xterm.js terminal appears below the form, status reads "waiting for callback".
+3. On a lab VM, paste the bash one-liner from the revshell tab into a shell.
+4. xterm.js terminal lights up — type `id`, see the output. Type `sudo whoami` — sudo prompt should work.
+5. Type `htop` — verify ncurses renders correctly, then `q` to quit.
+6. Type `exit` to close the shell. Terminal shows `[listener disconnected]`.
+
+### msfvenom
+
+1. Switch to **Generate msfvenom**. LHOST auto-filled.
+2. Payload: `linux/x64/shell_reverse_tcp`, format `elf`, filename `rev1.elf`.
+3. Click Generate. Output stream shows the msfvenom log (may take 5-15 seconds).
+4. Verify the file lands at `~/.pentk/payloads/<engagement_id>/rev1.elf`.
+5. Drop it on a lab VM, give it `chmod +x`, start a fresh listener on the same LPORT, run the binary on the target — listener should catch.
+
+## Plan 3 pass criteria
+
+- LHOST auto-fill works on Tailscale-joined dev box.
+- All three new tabs render and submit cleanly on phone over Tailscale.
+- xterm.js terminal accepts keystrokes and renders sudo/ncurses output correctly.
+- msfvenom output binary appears at the engagement-scoped path.
+- Active-engagement selector persists across reload via localStorage.
+- `Finding` rows appear in the database after Plan 1+2 scans (open_port, http_endpoint, etc) — verify via SQL: `sqlite3 ~/.pentk/pentk.db "SELECT kind, COUNT(*) FROM finding GROUP BY kind;"`
