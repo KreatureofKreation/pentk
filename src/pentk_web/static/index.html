@@ -129,7 +129,11 @@
         <button class="bg-green-600 text-white px-3 py-2 rounded">Run ffuf</button>
       </form>
       <div id="ffuf-status" class="hidden border rounded p-3 bg-white"></div>
-      <pre id="ffuf-output" class="term hidden"></pre>
+      <div id="ffuf-findings" class="hidden"></div>
+      <details class="hidden" id="ffuf-output-details">
+        <summary class="text-sm cursor-pointer text-slate-600">Raw ffuf JSON output (advanced)</summary>
+        <pre id="ffuf-output" class="term mt-2"></pre>
+      </details>
     </section>
 
     <!-- Run gobuster -->

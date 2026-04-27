@@ -190,7 +190,7 @@ function attachWS(scanId, outEl = null, statusElId = "scan-status") {
 }
 
 // --- generic tool submit -------------------------------------------------
-function wireToolForm(toolName, formId, statusId, outputId, cmdPreviewId, buildBody) {
+function wireToolForm(toolName, formId, statusId, outputId, cmdPreviewId, buildBody, opts = {}) {
   $(`#${formId}`).addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const f = ev.target;
@@ -210,7 +210,15 @@ function wireToolForm(toolName, formId, statusId, outputId, cmdPreviewId, buildB
     $(`#${statusId}`).classList.remove("hidden");
     $(`#${statusId}`).textContent = `Scan #${scan.id} ${scan.status} (egress: ${scan.egress})`;
     const out = $(`#${outputId}`);
-    out.classList.remove("hidden");
+    if (opts.findingsContainerId && opts.findingsRenderer) {
+      out._findingsContainer = $(`#${opts.findingsContainerId}`);
+      out._findingsRenderer = opts.findingsRenderer;
+    }
+    if (opts.outputDetailsId) {
+      $(`#${opts.outputDetailsId}`).classList.remove("hidden");
+    } else {
+      out.classList.remove("hidden");
+    }
     out.textContent = "";
     attachWS(scan.id, out, statusId);
   });
@@ -225,7 +233,11 @@ wireToolForm("ffuf", "ffuf-form", "ffuf-status", "ffuf-output", "ffuf-cmd-previe
     wordlist: f.wordlist.value.trim(),
     extensions: f.extensions.value.trim() || null,
   },
-}));
+}), {
+  findingsContainerId: "ffuf-findings",
+  findingsRenderer: renderFfufFindings,
+  outputDetailsId: "ffuf-output-details",
+});
 
 wireToolForm("gobuster", "gobuster-form", "gobuster-status", "gobuster-output", "gobuster-cmd-preview", (f) => ({
   engagement_id: activeEngagementId(),
@@ -381,6 +393,29 @@ function renderNmapFindings(findings, containerEl) {
     <table class="w-full text-sm bg-white border rounded">
       <thead class="bg-slate-100 text-left text-xs uppercase tracking-wide">
         <tr><th class="px-2 py-1">Port</th><th class="px-2 py-1">State</th><th class="px-2 py-1">Service</th></tr>
+      </thead>
+      <tbody>${rows}</tbody>
+    </table>`;
+}
+
+// Render ffuf http_endpoint findings as a hit list inside `containerEl`.
+function renderFfufFindings(findings, containerEl) {
+  if (!findings.length) {
+    containerEl.innerHTML = '<div class="text-sm text-slate-500">No paths matched.</div>';
+    return;
+  }
+  const rows = findings.map(f => {
+    const d = f.data;
+    return `<tr class="border-t">
+      <td class="px-2 py-1 font-mono text-xs break-all">${escapeHtml(d.url ?? d.path ?? "?")}</td>
+      <td class="px-2 py-1">${escapeHtml(d.status ?? "—")}</td>
+      <td class="px-2 py-1 text-xs">${escapeHtml(d.length ?? "—")}</td>
+    </tr>`;
+  }).join("");
+  containerEl.innerHTML = `
+    <table class="w-full text-sm bg-white border rounded">
+      <thead class="bg-slate-100 text-left text-xs uppercase tracking-wide">
+        <tr><th class="px-2 py-1">URL/Path</th><th class="px-2 py-1">Status</th><th class="px-2 py-1">Length</th></tr>
       </thead>
       <tbody>${rows}</tbody>
     </table>`;
