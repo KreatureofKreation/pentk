@@ -2,6 +2,25 @@
 const $ = (sel, root=document) => root.querySelector(sel);
 const $$ = (sel, root=document) => Array.from(root.querySelectorAll(sel));
 
+// Format an HTTP error Response into a human-readable string.
+// Returns: a string suitable for alert() or DOM injection.
+async function formatApiError(response) {
+  let body;
+  try { body = await response.json(); }
+  catch { return `${response.status} ${response.statusText}`.trim(); }
+
+  const d = body.detail;
+  if (typeof d === "string") return d;
+  if (Array.isArray(d)) {
+    // Pydantic validation array: pick the first error and render its loc + msg.
+    const first = d[0] ?? {};
+    const loc = Array.isArray(first.loc) ? first.loc.filter(x => x !== "body").join(".") : "";
+    const msg = first.msg ?? JSON.stringify(first);
+    return loc ? `${loc}: ${msg}` : msg;
+  }
+  return `${response.status} ${response.statusText}`.trim();
+}
+
 // --- tabs ----------------------------------------------------------------
 function showTab(name) {
   $$("[data-pane]").forEach(p => p.classList.toggle("hidden", p.dataset.pane !== name));
