@@ -25,8 +25,6 @@ async function formatApiError(response) {
   return `${response.status} ${response.statusText}`.trim();
 }
 
-let _engagementsReady = false;
-
 function setRunButtonsEnabled(enabled) {
   $$("form button[type=submit], form button:not([type])").forEach(btn => {
     // Skip the engagement-create button itself (it doesn't need an engagement).
@@ -87,8 +85,7 @@ async function loadEngagements() {
   if (remembered && rows.some(e => String(e.id) === remembered)) {
     sel.value = remembered;
   }
-  _engagementsReady = rows.length > 0;
-  setRunButtonsEnabled(_engagementsReady);
+  setRunButtonsEnabled(rows.length > 0);
 }
 $("#active-engagement").addEventListener("change", (ev) => {
   localStorage.setItem("pentk.activeEngagement", ev.target.value);
