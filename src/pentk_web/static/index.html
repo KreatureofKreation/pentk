@@ -308,6 +308,25 @@
       <pre id="msfvenom-output" class="term hidden"></pre>
     </section>
 
+    <!-- Listener -->
+    <section data-pane="listener" class="hidden space-y-3">
+      <h2 class="text-xl font-semibold">Listener</h2>
+      <details class="bg-amber-50 border border-amber-200 rounded p-3 text-sm">
+        <summary class="font-medium cursor-pointer">What does the listener do?</summary>
+        <p class="mt-2">The listener binds a TCP port on this machine and waits for a reverse shell to call in. Once a connection arrives, you get an interactive terminal in this page (yes, even on your phone) — sudo prompts, vi, htop all work because we allocate a real PTY. Start the listener <em>before</em> you run the payload on the target.</p>
+      </details>
+      <form id="listener-form" class="space-y-2">
+        <label class="block text-sm">
+          <span class="font-medium">LPORT (must match the LPORT in your revshell/msfvenom payload)</span>
+          <input name="lport" type="number" min="1" max="65535" value="4444" class="block border rounded px-2 py-1 w-full font-mono">
+        </label>
+        <button class="bg-green-600 text-white px-3 py-2 rounded">Start listener</button>
+      </form>
+      <div id="listener-status" class="hidden border rounded p-3 bg-white"></div>
+      <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/xterm@5.5.0/css/xterm.css">
+      <div id="listener-term" class="hidden bg-black p-2 rounded" style="height: 60vh"></div>
+    </section>
+
   </main>
 
   <script src="/static/app.js"></script>

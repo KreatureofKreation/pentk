@@ -224,6 +224,67 @@ $$(".tab-btn").forEach(b => b.addEventListener("click", () => {
   if (["revshell", "msfvenom", "listener"].includes(b.dataset.tab)) maybeAutofillLhost();
 }));
 
+// --- listener (xterm.js) -------------------------------------------------
+let _xtermLoaded = false;
+async function loadXterm() {
+  if (_xtermLoaded) return;
+  await new Promise((res, rej) => {
+    const s = document.createElement("script");
+    s.src = "https://cdn.jsdelivr.net/npm/xterm@5.5.0/lib/xterm.js";
+    s.onload = res; s.onerror = rej;
+    document.head.appendChild(s);
+  });
+  _xtermLoaded = true;
+}
+
+$("#listener-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const f = ev.target;
+  const lport = parseInt(f.lport.value, 10);
+  const body = {
+    engagement_id: activeEngagementId(),
+    tool: "listener",
+    egress: "direct",
+    args: {lport},
+  };
+  const r = await fetch("/api/scans", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify(body),
+  });
+  if (!r.ok) { alert("Listener rejected: " + await r.text()); return; }
+  const scan = await r.json();
+  $("#listener-status").classList.remove("hidden");
+  $("#listener-status").textContent = `Listener #${scan.id} on port ${lport} (waiting for callback)`;
+
+  await loadXterm();
+  const termEl = $("#listener-term");
+  termEl.classList.remove("hidden");
+  termEl.innerHTML = "";
+  const term = new window.Terminal({ cursorBlink: true, fontSize: 13, theme: { background: "#000" } });
+  term.open(termEl);
+
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  const ws = new WebSocket(`${proto}://${location.host}/ws/listener/${scan.id}`);
+  ws.binaryType = "arraybuffer";
+
+  ws.onmessage = (ev) => {
+    if (typeof ev.data === "string") {
+      try {
+        const msg = JSON.parse(ev.data);
+        if (msg.type === "error") { term.write(`\r\n[error] ${msg.message}\r\n`); return; }
+      } catch (e) { /* fall through to write raw */ }
+      term.write(ev.data);
+    } else {
+      term.write(new Uint8Array(ev.data));
+    }
+  };
+  ws.onclose = () => term.write("\r\n[listener disconnected]\r\n");
+  term.onData((data) => {
+    if (ws.readyState === WebSocket.OPEN) ws.send(new TextEncoder().encode(data));
+  });
+});
+
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, c =>
     ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
