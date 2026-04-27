@@ -82,6 +82,16 @@ function activeEngagementId() {
   return v ? parseInt(v, 10) : null;
 }
 
+// Returns the active engagement id, or null after showing a friendly alert.
+function requireEngagement() {
+  const id = activeEngagementId();
+  if (id === null) {
+    alert("Pick an engagement in the header before running a tool.\n\nTip: open the Engagements tab to create one.");
+    return null;
+  }
+  return id;
+}
+
 $("#new-eng").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const name = ev.target.name.value.trim();
@@ -101,8 +111,10 @@ loadEngagements();
 $("#scan-form").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const f = ev.target;
+  const eid = requireEngagement();
+  if (eid === null) return;
   const body = {
-    engagement_id: activeEngagementId(),
+    engagement_id: eid,
     tool: "nmap",
     egress: f.egress.value,
     args: {
@@ -116,7 +128,7 @@ $("#scan-form").addEventListener("submit", async (ev) => {
     headers: {"Content-Type": "application/json"},
     body: JSON.stringify(body),
   });
-  if (!r.ok) { alert("Scan rejected: " + await r.text()); return; }
+  if (!r.ok) { alert("Scan rejected: " + await formatApiError(r)); return; }
   const scan = await r.json();
   $("#cmd-preview").classList.remove("hidden");
   $("#cmd-preview").textContent = "$ " + scan.command;
@@ -150,13 +162,16 @@ function wireToolForm(toolName, formId, statusId, outputId, cmdPreviewId, buildB
   $(`#${formId}`).addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const f = ev.target;
+    const eid = requireEngagement();
+    if (eid === null) return;
     const body = buildBody(f);
+    body.engagement_id = eid;  // override whatever buildBody put there
     const r = await fetch("/api/scans", {
       method: "POST",
       headers: {"Content-Type": "application/json"},
       body: JSON.stringify(body),
     });
-    if (!r.ok) { alert(`${toolName} rejected: ` + await r.text()); return; }
+    if (!r.ok) { alert(`${toolName} rejected: ` + await formatApiError(r)); return; }
     const scan = await r.json();
     $(`#${cmdPreviewId}`).classList.remove("hidden");
     $(`#${cmdPreviewId}`).textContent = "$ " + scan.command;
@@ -263,9 +278,11 @@ async function loadXterm() {
 $("#listener-form").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const f = ev.target;
+  const eid = requireEngagement();
+  if (eid === null) return;
   const lport = parseInt(f.lport.value, 10);
   const body = {
-    engagement_id: activeEngagementId(),
+    engagement_id: eid,
     tool: "listener",
     egress: "direct",
     args: {lport},
@@ -275,7 +292,7 @@ $("#listener-form").addEventListener("submit", async (ev) => {
     headers: {"Content-Type": "application/json"},
     body: JSON.stringify(body),
   });
-  if (!r.ok) { alert("Listener rejected: " + await r.text()); return; }
+  if (!r.ok) { alert("Listener rejected: " + await formatApiError(r)); return; }
   const scan = await r.json();
   $("#listener-status").classList.remove("hidden");
   $("#listener-status").textContent = `Listener #${scan.id} on port ${lport} (waiting for callback)`;
