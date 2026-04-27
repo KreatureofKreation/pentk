@@ -4,9 +4,11 @@ from __future__ import annotations
 import asyncio
 import json
 import threading
+from pathlib import Path
 from typing import Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, WebSocket, WebSocketDisconnect, status
+from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -174,6 +176,29 @@ def get_scan_findings(sid: int, session: Session = Depends(get_session)) -> list
         select(Finding).where(Finding.scan_id == sid).order_by(Finding.id)
     ).all()
     return [{"id": r.id, "kind": r.kind, "data": json.loads(r.data_json)} for r in rows]
+
+
+@router.get("/scans/{sid}/payload")
+def download_scan_payload(sid: int, session: Session = Depends(get_session)):
+    scan = session.get(Scan, sid)
+    if scan is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "scan not found")
+    finding = session.scalars(
+        select(Finding)
+        .where(Finding.scan_id == sid, Finding.kind == "payload_binary")
+        .order_by(Finding.id.desc())
+    ).first()
+    if finding is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no payload finding for scan")
+    data = json.loads(finding.data_json)
+    p = Path(data.get("path", ""))
+    if not p.is_file():
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "payload file missing on disk")
+    return FileResponse(
+        path=str(p),
+        filename=p.name,
+        media_type="application/octet-stream",
+    )
 
 
 @ws_router.websocket("/ws/scans/{sid}")
