@@ -259,7 +259,7 @@
         </label>
         <label class="block text-sm">
           <span class="font-medium">LPORT (your callback port)</span>
-          <input name="lport" type="number" min="1" max="65535" value="4444" class="block border rounded px-2 py-1 w-full font-mono">
+          <input name="lport" type="number" inputmode="numeric" pattern="[0-9]+" min="1" max="65535" value="4444" required class="block border rounded px-2 py-1 w-full font-mono">
         </label>
         <div id="revshell-cmd-preview" class="hidden bg-slate-900 text-slate-100 font-mono text-xs p-2 rounded"></div>
         <button class="bg-green-600 text-white px-3 py-2 rounded">Generate</button>
@@ -304,7 +304,7 @@
         </label>
         <label class="block text-sm">
           <span class="font-medium">LPORT</span>
-          <input name="lport" type="number" min="1" max="65535" value="4444" class="block border rounded px-2 py-1 w-full font-mono">
+          <input name="lport" type="number" inputmode="numeric" pattern="[0-9]+" min="1" max="65535" value="4444" required class="block border rounded px-2 py-1 w-full font-mono">
         </label>
         <label class="block text-sm">
           <span class="font-medium">Output filename (basename only)</span>
@@ -331,7 +331,7 @@
       <form id="listener-form" class="space-y-2">
         <label class="block text-sm">
           <span class="font-medium">LPORT (must match the LPORT in your revshell/msfvenom payload)</span>
-          <input name="lport" type="number" min="1" max="65535" value="4444" class="block border rounded px-2 py-1 w-full font-mono">
+          <input name="lport" type="number" inputmode="numeric" pattern="[0-9]+" min="1" max="65535" value="4444" required class="block border rounded px-2 py-1 w-full font-mono">
         </label>
         <button class="bg-green-600 text-white px-3 py-2 rounded">Start listener</button>
       </form>
