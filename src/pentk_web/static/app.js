@@ -3,20 +3,24 @@ const $ = (sel, root=document) => root.querySelector(sel);
 const $$ = (sel, root=document) => Array.from(root.querySelectorAll(sel));
 
 // Format an HTTP error Response into a human-readable string.
-// Returns: a string suitable for alert() or DOM injection.
+// Resolves to: a string suitable for alert() or text-content injection.
+// NOT pre-escaped — callers writing to innerHTML must wrap in escapeHtml().
 async function formatApiError(response) {
   let body;
   try { body = await response.json(); }
   catch { return `${response.status} ${response.statusText}`.trim(); }
 
-  const d = body.detail;
+  const d = body?.detail;
   if (typeof d === "string") return d;
   if (Array.isArray(d)) {
     // Pydantic validation array: pick the first error and render its loc + msg.
-    const first = d[0] ?? {};
-    const loc = Array.isArray(first.loc) ? first.loc.filter(x => x !== "body").join(".") : "";
-    const msg = first.msg ?? JSON.stringify(first);
-    return loc ? `${loc}: ${msg}` : msg;
+    const first = d[0];
+    if (first) {
+      const loc = Array.isArray(first.loc) ? first.loc.filter(x => x !== "body").join(".") : "";
+      const msg = first.msg;
+      if (msg) return loc ? `${loc}: ${msg}` : msg;
+    }
+    // empty array or entry without msg — fall through to status fallback
   }
   return `${response.status} ${response.statusText}`.trim();
 }
