@@ -186,6 +186,44 @@ wireToolForm("subfinder", "subfinder-form", "subfinder-status", "subfinder-outpu
   args: {domain: f.domain.value.trim()},
 }));
 
+wireToolForm("revshell", "revshell-form", "revshell-status", "revshell-output", "revshell-cmd-preview", (f) => ({
+  engagement_id: activeEngagementId(),
+  tool: "revshell",
+  egress: "direct",
+  args: {
+    language: f.language.value,
+    lhost: f.lhost.value.trim(),
+    lport: parseInt(f.lport.value, 10),
+  },
+}));
+
+wireToolForm("msfvenom", "msfvenom-form", "msfvenom-status", "msfvenom-output", "msfvenom-cmd-preview", (f) => ({
+  engagement_id: activeEngagementId(),
+  tool: "msfvenom",
+  egress: "direct",
+  args: {
+    payload_type: f.payload_type.value,
+    format: f.format.value,
+    lhost: f.lhost.value.trim(),
+    lport: parseInt(f.lport.value, 10),
+    out_filename: f.out_filename.value.trim(),
+  },
+}));
+
+// LHOST auto-fill on tab activation.
+async function maybeAutofillLhost() {
+  try {
+    const r = await fetch("/api/lhost/suggest");
+    const d = await r.json();
+    if (d.lhost) {
+      $$("input[name=lhost]").forEach(inp => { if (!inp.value) inp.value = d.lhost; });
+    }
+  } catch (e) { /* no-op */ }
+}
+$$(".tab-btn").forEach(b => b.addEventListener("click", () => {
+  if (["revshell", "msfvenom", "listener"].includes(b.dataset.tab)) maybeAutofillLhost();
+}));
+
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, c =>
     ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));

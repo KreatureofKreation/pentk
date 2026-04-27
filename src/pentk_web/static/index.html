@@ -28,6 +28,9 @@
     <button data-tab="gobuster" class="tab-btn px-3 py-1 rounded font-medium">Run gobuster</button>
     <button data-tab="whatweb" class="tab-btn px-3 py-1 rounded font-medium">Run whatweb</button>
     <button data-tab="subfinder" class="tab-btn px-3 py-1 rounded font-medium">Run subfinder</button>
+    <button data-tab="revshell" class="tab-btn px-3 py-1 rounded font-medium">Generate revshell</button>
+    <button data-tab="msfvenom" class="tab-btn px-3 py-1 rounded font-medium">Generate msfvenom</button>
+    <button data-tab="listener" class="tab-btn px-3 py-1 rounded font-medium">Listener</button>
   </nav>
 
   <main class="p-4 max-w-3xl mx-auto space-y-4">
@@ -218,6 +221,91 @@
       </form>
       <div id="subfinder-status" class="hidden border rounded p-3 bg-white"></div>
       <pre id="subfinder-output" class="term hidden"></pre>
+    </section>
+
+    <!-- Generate revshell -->
+    <section data-pane="revshell" class="hidden space-y-3">
+      <h2 class="text-xl font-semibold">Generate reverse-shell payload</h2>
+      <details class="bg-amber-50 border border-amber-200 rounded p-3 text-sm">
+        <summary class="font-medium cursor-pointer">What is a reverse shell?</summary>
+        <p class="mt-2">A reverse shell is a one-liner you paste into a compromised target. The target connects out to your IP on the chosen port, and pentk's listener catches the connection so you can type into a shell on the target. Use the <strong>Listener</strong> tab to start the catcher first, then this tab to render the payload.</p>
+      </details>
+      <form id="revshell-form" class="space-y-2">
+        <label class="block text-sm">
+          <span class="font-medium">Language</span>
+          <select name="language" class="block border rounded px-2 py-1 w-full">
+            <option value="bash" selected>bash (most Linux targets)</option>
+            <option value="sh">sh (POSIX, when bash isn't available)</option>
+            <option value="python">python (when Python is installed)</option>
+            <option value="php">php (web shells, LFI)</option>
+            <option value="perl">perl</option>
+            <option value="powershell">powershell (Windows)</option>
+            <option value="ncat-mkfifo">ncat-mkfifo (when -e isn't available)</option>
+            <option value="nc-e">nc -e (legacy netcat-traditional only)</option>
+          </select>
+        </label>
+        <label class="block text-sm">
+          <span class="font-medium">LHOST (your callback IP — auto-detected from Tailscale)</span>
+          <input name="lhost" required placeholder="100.64.x.y" class="block border rounded px-2 py-1 w-full font-mono">
+        </label>
+        <label class="block text-sm">
+          <span class="font-medium">LPORT (your callback port)</span>
+          <input name="lport" type="number" min="1" max="65535" value="4444" class="block border rounded px-2 py-1 w-full font-mono">
+        </label>
+        <div id="revshell-cmd-preview" class="hidden bg-slate-900 text-slate-100 font-mono text-xs p-2 rounded"></div>
+        <button class="bg-green-600 text-white px-3 py-2 rounded">Generate</button>
+      </form>
+      <div id="revshell-status" class="hidden border rounded p-3 bg-white"></div>
+      <pre id="revshell-output" class="term hidden"></pre>
+    </section>
+
+    <!-- Generate msfvenom -->
+    <section data-pane="msfvenom" class="hidden space-y-3">
+      <h2 class="text-xl font-semibold">Generate msfvenom payload</h2>
+      <details class="bg-amber-50 border border-amber-200 rounded p-3 text-sm">
+        <summary class="font-medium cursor-pointer">What does msfvenom do?</summary>
+        <p class="mt-2">msfvenom builds a binary file (Linux ELF, Windows EXE, PHP/JSP web shell, raw shellcode, ...) that, when run on a target, opens a reverse shell back to your LHOST:LPORT. Drop the file on the target, run it there, and pentk's listener catches the connection. The output file lands at <code>~/.pentk/payloads/&lt;engagement&gt;/&lt;filename&gt;</code>.</p>
+      </details>
+      <form id="msfvenom-form" class="space-y-2">
+        <label class="block text-sm">
+          <span class="font-medium">Payload type</span>
+          <select name="payload_type" class="block border rounded px-2 py-1 w-full">
+            <option value="linux/x64/shell_reverse_tcp" selected>Linux x64 reverse shell (ELF)</option>
+            <option value="windows/x64/shell_reverse_tcp">Windows x64 reverse shell (EXE)</option>
+            <option value="php/reverse_php">PHP web shell</option>
+            <option value="java/jsp_shell_reverse_tcp">Java JSP web shell</option>
+            <option value="python/shell_reverse_tcp">Python script</option>
+            <option value="linux/x64/shellcode_reverse_tcp">Linux x64 raw shellcode</option>
+          </select>
+        </label>
+        <label class="block text-sm">
+          <span class="font-medium">Output format</span>
+          <select name="format" class="block border rounded px-2 py-1 w-full">
+            <option value="elf" selected>elf</option>
+            <option value="exe">exe</option>
+            <option value="raw">raw</option>
+            <option value="php">php</option>
+            <option value="jsp">jsp</option>
+            <option value="py">py</option>
+          </select>
+        </label>
+        <label class="block text-sm">
+          <span class="font-medium">LHOST</span>
+          <input name="lhost" required placeholder="100.64.x.y" class="block border rounded px-2 py-1 w-full font-mono">
+        </label>
+        <label class="block text-sm">
+          <span class="font-medium">LPORT</span>
+          <input name="lport" type="number" min="1" max="65535" value="4444" class="block border rounded px-2 py-1 w-full font-mono">
+        </label>
+        <label class="block text-sm">
+          <span class="font-medium">Output filename (basename only)</span>
+          <input name="out_filename" required placeholder="rev.elf" class="block border rounded px-2 py-1 w-full font-mono">
+        </label>
+        <div id="msfvenom-cmd-preview" class="hidden bg-slate-900 text-slate-100 font-mono text-xs p-2 rounded"></div>
+        <button class="bg-green-600 text-white px-3 py-2 rounded">Generate</button>
+      </form>
+      <div id="msfvenom-status" class="hidden border rounded p-3 bg-white"></div>
+      <pre id="msfvenom-output" class="term hidden"></pre>
     </section>
 
   </main>
