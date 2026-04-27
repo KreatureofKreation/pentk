@@ -29,13 +29,21 @@ def test_findings_endpoint_returns_persisted_findings(tmp_home, monkeypatch):
     sid = r.json()["id"]
 
     # Persist two findings directly via the same DB factory the API uses.
+    # Insert in reverse port order — port 80 gets the lower id, port 22 the
+    # higher — so the endpoint's order_by(Finding.id) is what produces the
+    # 80-then-22 sequence we assert. Without order_by the test would still
+    # pass on most backends but for the wrong reason.
     _, Factory = _engine_and_factory()
     with Factory() as s:
-        for port in (22, 80):
-            s.add(Finding(
-                scan_id=sid, kind="open_port",
-                data_json=json.dumps({"port": port, "state": "open"}),
-            ))
+        s.add(Finding(
+            scan_id=sid, kind="open_port",
+            data_json=json.dumps({"port": 80, "state": "open"}),
+        ))
+        s.commit()
+        s.add(Finding(
+            scan_id=sid, kind="open_port",
+            data_json=json.dumps({"port": 22, "state": "open"}),
+        ))
         s.commit()
 
     r = client.get(f"/api/scans/{sid}/findings")
@@ -43,8 +51,8 @@ def test_findings_endpoint_returns_persisted_findings(tmp_home, monkeypatch):
     body = r.json()
     assert len(body) == 2
     assert body[0]["kind"] == "open_port"
-    assert body[0]["data"] == {"port": 22, "state": "open"}
-    assert body[1]["data"] == {"port": 80, "state": "open"}
+    assert body[0]["data"] == {"port": 80, "state": "open"}
+    assert body[1]["data"] == {"port": 22, "state": "open"}
 
 
 def test_findings_endpoint_returns_404_for_unknown_scan(tmp_home):
