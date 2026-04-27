@@ -25,6 +25,21 @@ async function formatApiError(response) {
   return `${response.status} ${response.statusText}`.trim();
 }
 
+let _engagementsReady = false;
+
+function setRunButtonsEnabled(enabled) {
+  $$("form button[type=submit], form button:not([type])").forEach(btn => {
+    // Skip the engagement-create button itself (it doesn't need an engagement).
+    if (btn.closest("#new-eng")) return;
+    btn.disabled = !enabled;
+    btn.classList.toggle("opacity-50", !enabled);
+    btn.classList.toggle("cursor-not-allowed", !enabled);
+  });
+}
+
+// Initial state: disabled until loadEngagements resolves.
+setRunButtonsEnabled(false);
+
 // --- tabs ----------------------------------------------------------------
 function showTab(name) {
   $$("[data-pane]").forEach(p => p.classList.toggle("hidden", p.dataset.pane !== name));
@@ -72,6 +87,8 @@ async function loadEngagements() {
   if (remembered && rows.some(e => String(e.id) === remembered)) {
     sel.value = remembered;
   }
+  _engagementsReady = rows.length > 0;
+  setRunButtonsEnabled(_engagementsReady);
 }
 $("#active-engagement").addEventListener("change", (ev) => {
   localStorage.setItem("pentk.activeEngagement", ev.target.value);
