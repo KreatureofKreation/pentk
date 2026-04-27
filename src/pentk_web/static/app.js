@@ -38,8 +38,26 @@ function setRunButtonsEnabled(enabled) {
 // Initial state: disabled until loadEngagements resolves.
 setRunButtonsEnabled(false);
 
+// Listener WS + xterm references — disposed on tab change so browsing away
+// from the listener pane doesn't leave a zombie websocket open.
+let _activeListenerWS = null;
+let _activeListenerTerm = null;
+
+function disposeActiveListener() {
+  if (_activeListenerWS) {
+    try { _activeListenerWS.close(); } catch (e) { /* ignore */ }
+    _activeListenerWS = null;
+  }
+  if (_activeListenerTerm) {
+    try { _activeListenerTerm.dispose(); } catch (e) { /* ignore */ }
+    _activeListenerTerm = null;
+  }
+}
+
 // --- tabs ----------------------------------------------------------------
 function showTab(name) {
+  // Tear down the listener xterm + WS when leaving the listener pane.
+  if (name !== "listener") disposeActiveListener();
   $$("[data-pane]").forEach(p => p.classList.toggle("hidden", p.dataset.pane !== name));
   $$(".tab-btn").forEach(b => {
     b.classList.toggle("bg-slate-200", b.dataset.tab === name);
@@ -346,15 +364,20 @@ $("#listener-form").addEventListener("submit", async (ev) => {
   $("#listener-status").classList.remove("hidden");
   $("#listener-status").textContent = `Listener #${scan.id} on port ${lport} (waiting for callback)`;
 
+  // Tear down any previous listener before starting a new one.
+  disposeActiveListener();
+
   await loadXterm();
   const termEl = $("#listener-term");
   termEl.classList.remove("hidden");
   termEl.innerHTML = "";
   const term = new window.Terminal({ cursorBlink: true, fontSize: 13, theme: { background: "#000" } });
   term.open(termEl);
+  _activeListenerTerm = term;
 
   const proto = location.protocol === "https:" ? "wss" : "ws";
   const ws = new WebSocket(`${proto}://${location.host}/ws/listener/${scan.id}`);
+  _activeListenerWS = ws;
   ws.binaryType = "arraybuffer";
 
   ws.onmessage = (ev) => {
