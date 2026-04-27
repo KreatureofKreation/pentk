@@ -178,6 +178,8 @@ $("#scan-form").addEventListener("submit", async (ev) => {
   out.textContent = "";
   out._findingsContainer = $("#scan-findings");
   out._findingsRenderer = renderNmapFindings;
+  out._findingsContainer.dataset.scanId = String(scan.id);
+  out._findingsDetailsId = "scan-output-details";
   attachWS(scan.id, out, "scan-status");
 });
 
@@ -197,6 +199,12 @@ function attachWS(scanId, outEl = null, statusElId = "scan-status") {
           .then(findings => {
             out._findingsContainer.classList.remove("hidden");
             out._findingsRenderer(findings, out._findingsContainer);
+            // If no findings, auto-expand the raw-output <details> so the
+            // user can see what the tool actually printed (likely an error).
+            if (!findings.length && out._findingsDetailsId) {
+              const det = document.getElementById(out._findingsDetailsId);
+              if (det) det.setAttribute("open", "");
+            }
           });
       }
       return;
@@ -232,6 +240,7 @@ function wireToolForm(toolName, formId, statusId, outputId, cmdPreviewId, buildB
       out._findingsContainer = $(`#${opts.findingsContainerId}`);
       out._findingsRenderer = opts.findingsRenderer;
       out._findingsContainer.dataset.scanId = String(scan.id);
+      if (opts.outputDetailsId) out._findingsDetailsId = opts.outputDetailsId;
     }
     if (opts.outputDetailsId) {
       $(`#${opts.outputDetailsId}`).classList.remove("hidden");
