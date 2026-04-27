@@ -84,6 +84,13 @@ async function loadEngagements() {
   const remembered = localStorage.getItem("pentk.activeEngagement");
   if (remembered && rows.some(e => String(e.id) === remembered)) {
     sel.value = remembered;
+  } else {
+    // Stale or missing — clear and fall through to default first option.
+    if (remembered) localStorage.removeItem("pentk.activeEngagement");
+    if (rows.length > 0) {
+      sel.value = String(rows[0].id);
+      localStorage.setItem("pentk.activeEngagement", sel.value);
+    }
   }
   setRunButtonsEnabled(rows.length > 0);
 }
