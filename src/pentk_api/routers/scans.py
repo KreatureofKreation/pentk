@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from pentk_api.deps import _engine_and_factory, get_proxy, get_session
 from pentk_api.schemas import ScanIn, ScanOut
-from pentk_core.models import Engagement, Host, Scan, ScanOutput
+from pentk_core.models import Engagement, Finding, Host, Scan, ScanOutput
 from pentk_core.proxy import ProxyConfig, redact_proxy_url
 from pentk_core.validators import InvalidInputError
 from pentk_runner.runner import ScanRunner, SubscriberQueue
@@ -164,6 +164,16 @@ def get_scan_output(sid: int, session: Session = Depends(get_session)) -> list[d
         select(ScanOutput).where(ScanOutput.scan_id == sid).order_by(ScanOutput.id)
     ).all()
     return [{"stream": r.stream, "chunk": r.chunk, "ts": r.ts.isoformat()} for r in rows]
+
+
+@router.get("/scans/{sid}/findings")
+def get_scan_findings(sid: int, session: Session = Depends(get_session)) -> list[dict]:
+    if session.get(Scan, sid) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "scan not found")
+    rows = session.scalars(
+        select(Finding).where(Finding.scan_id == sid).order_by(Finding.id)
+    ).all()
+    return [{"id": r.id, "kind": r.kind, "data": json.loads(r.data_json)} for r in rows]
 
 
 @ws_router.websocket("/ws/scans/{sid}")
