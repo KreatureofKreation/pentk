@@ -213,6 +213,7 @@ function wireToolForm(toolName, formId, statusId, outputId, cmdPreviewId, buildB
     if (opts.findingsContainerId && opts.findingsRenderer) {
       out._findingsContainer = $(`#${opts.findingsContainerId}`);
       out._findingsRenderer = opts.findingsRenderer;
+      out._findingsContainer.dataset.scanId = String(scan.id);
     }
     if (opts.outputDetailsId) {
       $(`#${opts.outputDetailsId}`).classList.remove("hidden");
@@ -290,7 +291,11 @@ wireToolForm("msfvenom", "msfvenom-form", "msfvenom-status", "msfvenom-output", 
     lport: parseInt(f.lport.value, 10),
     out_filename: f.out_filename.value.trim(),
   },
-}));
+}), {
+  findingsContainerId: "msfvenom-findings",
+  findingsRenderer: renderMsfvenomFindings,
+  outputDetailsId: "msfvenom-output-details",
+});
 
 // LHOST auto-fill on tab activation.
 async function maybeAutofillLhost() {
@@ -419,4 +424,31 @@ function renderFfufFindings(findings, containerEl) {
       </thead>
       <tbody>${rows}</tbody>
     </table>`;
+}
+
+// Render msfvenom payload_binary finding as an info card with a download link.
+function renderMsfvenomFindings(findings, containerEl) {
+  if (!findings.length) {
+    containerEl.innerHTML = '<div class="text-sm text-slate-500">No payload generated.</div>';
+    return;
+  }
+  const f = findings.find(x => x.kind === "payload_binary");
+  if (!f) { containerEl.innerHTML = ''; return; }
+  const d = f.data;
+  const sizeKb = (d.size_bytes / 1024).toFixed(1);
+  const filename = d.path.split("/").pop();
+  containerEl.innerHTML = `
+    <div class="border rounded p-3 bg-green-50 border-green-200">
+      <div class="font-medium mb-1">Payload generated</div>
+      <div class="text-sm">Type: <span class="font-mono">${escapeHtml(d.payload_type)}</span></div>
+      <div class="text-sm">Format: <span class="font-mono">${escapeHtml(d.format)}</span></div>
+      <div class="text-sm">LHOST:LPORT → <span class="font-mono">${escapeHtml(d.lhost)}:${escapeHtml(d.lport)}</span></div>
+      <div class="text-sm">Saved to: <span class="font-mono break-all">${escapeHtml(d.path)}</span></div>
+      <div class="text-sm">Size: <span class="font-mono">${escapeHtml(sizeKb)} KB</span></div>
+      <a class="inline-block mt-2 bg-green-600 text-white px-3 py-2 rounded"
+         id="msfvenom-download-link">⬇ Download ${escapeHtml(filename)}</a>
+    </div>`;
+  // Hydrate the link with the real download URL (we have scanId from dataset).
+  const a = $("#msfvenom-download-link");
+  if (a) a.href = `/api/scans/${containerEl.dataset.scanId}/payload`;
 }
