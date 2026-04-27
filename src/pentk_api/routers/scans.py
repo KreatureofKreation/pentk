@@ -15,8 +15,9 @@ from sqlalchemy.orm import Session
 from pentk_api.deps import _engine_and_factory, get_proxy, get_session
 from pentk_api.schemas import ScanIn, ScanOut
 from pentk_core.models import Engagement, Finding, Host, Scan, ScanOutput
+from pentk_core.config import _resolve_home
 from pentk_core.proxy import ProxyConfig, redact_proxy_url
-from pentk_core.validators import InvalidInputError
+from pentk_core.validators import InvalidInputError, _is_under
 from pentk_runner.runner import ScanRunner, SubscriberQueue
 from pentk_runner.tools.ffuf import FfufArgs, FfufWrapper
 from pentk_runner.tools.gobuster import GobusterArgs, GobusterWrapper
@@ -186,6 +187,7 @@ def download_scan_payload(sid: int, session: Session = Depends(get_session)):
     finding = session.scalars(
         select(Finding)
         .where(Finding.scan_id == sid, Finding.kind == "payload_binary")
+        # Finding has no created_at; id is monotonic, so id.desc() == most recent.
         .order_by(Finding.id.desc())
     ).first()
     if finding is None:
@@ -194,6 +196,12 @@ def download_scan_payload(sid: int, session: Session = Depends(get_session)):
     p = Path(data.get("path", ""))
     if not p.is_file():
         raise HTTPException(status.HTTP_404_NOT_FOUND, "payload file missing on disk")
+    # Defense in depth: the path comes from a Finding's JSON blob, so a buggy
+    # or malicious writer could otherwise make us stream arbitrary files.
+    # 404 (not 403) so callers can't probe directory boundaries.
+    payloads_root = (_resolve_home() / "payloads").resolve()
+    if not _is_under(p, payloads_root):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "payload outside payloads root")
     return FileResponse(
         path=str(p),
         filename=p.name,
