@@ -41,9 +41,22 @@ async function loadEngagements() {
         <span>${escapeHtml(e.name)}</span>
         <span class="text-xs text-slate-500">${new Date(e.created_at).toLocaleString()}</span>
       </li>`).join("");
-  // Populate engagement dropdown on every form.
+  // Populate the global active-engagement selector.
   const opts = rows.map(e => `<option value="${e.id}">${escapeHtml(e.name)}</option>`).join("");
-  $$("select[name=engagement_id]").forEach(sel => { sel.innerHTML = opts; });
+  const sel = $("#active-engagement");
+  sel.innerHTML = opts;
+  const remembered = localStorage.getItem("pentk.activeEngagement");
+  if (remembered && rows.some(e => String(e.id) === remembered)) {
+    sel.value = remembered;
+  }
+}
+$("#active-engagement").addEventListener("change", (ev) => {
+  localStorage.setItem("pentk.activeEngagement", ev.target.value);
+});
+
+function activeEngagementId() {
+  const v = $("#active-engagement").value;
+  return v ? parseInt(v, 10) : null;
 }
 
 $("#new-eng").addEventListener("submit", async (ev) => {
@@ -66,7 +79,7 @@ $("#scan-form").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const f = ev.target;
   const body = {
-    engagement_id: parseInt(f.engagement_id.value, 10),
+    engagement_id: activeEngagementId(),
     tool: "nmap",
     egress: f.egress.value,
     args: {
@@ -134,7 +147,7 @@ function wireToolForm(toolName, formId, statusId, outputId, cmdPreviewId, buildB
 }
 
 wireToolForm("ffuf", "ffuf-form", "ffuf-status", "ffuf-output", "ffuf-cmd-preview", (f) => ({
-  engagement_id: parseInt(f.engagement_id.value, 10),
+  engagement_id: activeEngagementId(),
   tool: "ffuf",
   egress: f.egress.value,
   args: {
@@ -145,7 +158,7 @@ wireToolForm("ffuf", "ffuf-form", "ffuf-status", "ffuf-output", "ffuf-cmd-previe
 }));
 
 wireToolForm("gobuster", "gobuster-form", "gobuster-status", "gobuster-output", "gobuster-cmd-preview", (f) => ({
-  engagement_id: parseInt(f.engagement_id.value, 10),
+  engagement_id: activeEngagementId(),
   tool: "gobuster",
   egress: f.egress.value,
   args: {
@@ -157,7 +170,7 @@ wireToolForm("gobuster", "gobuster-form", "gobuster-status", "gobuster-output", 
 }));
 
 wireToolForm("whatweb", "whatweb-form", "whatweb-status", "whatweb-output", "whatweb-cmd-preview", (f) => ({
-  engagement_id: parseInt(f.engagement_id.value, 10),
+  engagement_id: activeEngagementId(),
   tool: "whatweb",
   egress: f.egress.value,
   args: {
@@ -167,7 +180,7 @@ wireToolForm("whatweb", "whatweb-form", "whatweb-status", "whatweb-output", "wha
 }));
 
 wireToolForm("subfinder", "subfinder-form", "subfinder-status", "subfinder-output", "subfinder-cmd-preview", (f) => ({
-  engagement_id: parseInt(f.engagement_id.value, 10),
+  engagement_id: activeEngagementId(),
   tool: "subfinder",
   egress: "direct",  // always — wrapper enforces this server-side too
   args: {domain: f.domain.value.trim()},
