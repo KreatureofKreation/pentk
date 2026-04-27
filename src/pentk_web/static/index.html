@@ -91,7 +91,11 @@
         <button class="bg-green-600 text-white px-3 py-2 rounded">Run scan</button>
       </form>
       <div id="scan-status" class="hidden border rounded p-3 bg-white"></div>
-      <pre id="scan-output" class="term hidden"></pre>
+      <div id="scan-findings" class="hidden"></div>
+      <details class="hidden" id="scan-output-details">
+        <summary class="text-sm cursor-pointer text-slate-600">Raw nmap XML output (advanced)</summary>
+        <pre id="scan-output" class="term mt-2"></pre>
+      </details>
     </section>
 
     <!-- Run ffuf -->

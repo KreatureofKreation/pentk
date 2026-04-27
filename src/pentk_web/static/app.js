@@ -156,9 +156,11 @@ $("#scan-form").addEventListener("submit", async (ev) => {
   $("#scan-status").classList.remove("hidden");
   $("#scan-status").textContent = `Scan #${scan.id} ${scan.status} (egress: ${scan.egress})`;
   const out = $("#scan-output");
-  out.classList.remove("hidden");
+  $("#scan-output-details").classList.remove("hidden");
   out.textContent = "";
-  attachWS(scan.id, $("#scan-output"), "scan-status");
+  out._findingsContainer = $("#scan-findings");
+  out._findingsRenderer = renderNmapFindings;
+  attachWS(scan.id, out, "scan-status");
 });
 
 function attachWS(scanId, outEl = null, statusElId = "scan-status") {
@@ -170,6 +172,15 @@ function attachWS(scanId, outEl = null, statusElId = "scan-status") {
     if (msg.type === "done") {
       out.textContent += "\n[scan finished]\n";
       $(`#${statusElId}`).textContent += " — done";
+      // Pull parsed findings if the caller passed a renderer hint.
+      if (out._findingsContainer && out._findingsRenderer) {
+        fetch(`/api/scans/${scanId}/findings`)
+          .then(r => r.json())
+          .then(findings => {
+            out._findingsContainer.classList.remove("hidden");
+            out._findingsRenderer(findings, out._findingsContainer);
+          });
+      }
       return;
     }
     out.textContent += msg.chunk + "\n";
@@ -349,4 +360,28 @@ $("#listener-form").addEventListener("submit", async (ev) => {
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, c =>
     ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+}
+
+// Render nmap open_port findings as a table inside `containerEl`.
+function renderNmapFindings(findings, containerEl) {
+  if (!findings.length) {
+    containerEl.innerHTML = '<div class="text-sm text-slate-500">No open ports found.</div>';
+    return;
+  }
+  const rows = findings.map(f => {
+    const d = f.data;
+    const svc = [d.service_name, d.product, d.version].filter(Boolean).join(" ");
+    return `<tr class="border-t">
+      <td class="px-2 py-1 font-mono">${escapeHtml(d.port)}/${escapeHtml(d.protocol)}</td>
+      <td class="px-2 py-1">${escapeHtml(d.state)}</td>
+      <td class="px-2 py-1 font-mono text-xs">${escapeHtml(svc || "—")}</td>
+    </tr>`;
+  }).join("");
+  containerEl.innerHTML = `
+    <table class="w-full text-sm bg-white border rounded">
+      <thead class="bg-slate-100 text-left text-xs uppercase tracking-wide">
+        <tr><th class="px-2 py-1">Port</th><th class="px-2 py-1">State</th><th class="px-2 py-1">Service</th></tr>
+      </thead>
+      <tbody>${rows}</tbody>
+    </table>`;
 }
