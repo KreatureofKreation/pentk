@@ -296,8 +296,27 @@
     <section data-pane="whatweb" class="hidden space-y-3">
       <h2 class="text-xl font-semibold">Run whatweb</h2>
       <details class="bg-amber-50 border border-amber-200 rounded p-3 text-sm">
-        <summary class="font-medium cursor-pointer">What does whatweb do?</summary>
-        <p class="mt-2">whatweb fingerprints a single web page: which server (nginx? Apache?), which CMS (WordPress? Drupal?), which JS frameworks, which plugins. Run it against any HTTP port nmap found. Aggression 1 is passive (matches HTTP fingerprints only, no extra requests). 3 and 4 send more requests and are noisier.</p>
+        <summary class="font-medium cursor-pointer py-2">What does whatweb do?</summary>
+
+        <h4 class="font-semibold mt-3 mb-1">What it does</h4>
+        <p>Fingerprints a single web page — what HTTP server is running (nginx vs Apache vs IIS), what CMS (WordPress, Drupal, etc.), what JS frameworks, what plugins, often with version numbers.</p>
+
+        <h4 class="font-semibold mt-3 mb-1">When to use it</h4>
+        <p>Right after nmap finds an open HTTP port. Tells you what tech the target is running, which tells you what known vulnerabilities to look up. Pairs with ffuf — whatweb is "what's running here," ffuf is "what hidden URLs exist here." Aggression 1 is passive (good for stealth and Tor); 3 and 4 send extra requests.</p>
+
+        <h4 class="font-semibold mt-3 mb-1">Reading the output</h4>
+        <ul class="list-disc list-inside space-y-1">
+          <li>Each line lists one component whatweb identified, e.g. <code>nginx[1.18.0]</code> or <code>WordPress[6.2.1]</code>.</li>
+          <li>Bracketed values are versions when known. Without a version, search the component name + "vulnerabilities."</li>
+          <li>Empty output usually means whatweb couldn't fetch the page at all — check the URL and proxy settings.</li>
+          <li>Common interesting fingerprints: <code>HTTPServer</code>, <code>Title</code>, <code>X-Powered-By</code>, <code>Cookies</code> (named cookies often reveal the framework).</li>
+        </ul>
+
+        <h4 class="font-semibold mt-3 mb-1">Try this first</h4>
+        <div class="space-y-2">
+          <p><span class="font-medium">Local:</span> Target URL <code>http://127.0.0.1:8000</code> (the toolkit itself). Should fingerprint as <code>uvicorn</code> or similar Python/ASGI server.</p>
+          <p><span class="font-medium">Public:</span> Target URL <code>https://example.com</code>. Returns minimal but real fingerprint info from a known stable target.</p>
+        </div>
       </details>
       <form id="whatweb-form" class="space-y-2">
         <label class="block text-sm">
@@ -331,8 +350,26 @@
     <section data-pane="subfinder" class="hidden space-y-3">
       <h2 class="text-xl font-semibold">Run subfinder</h2>
       <details class="bg-amber-50 border border-amber-200 rounded p-3 text-sm">
-        <summary class="font-medium cursor-pointer">What does subfinder do?</summary>
-        <p class="mt-2">subfinder finds subdomains of a target by querying public OSINT sources (certificate transparency logs, AlienVault, HackerTarget, etc.). It is <strong>passive</strong> — it never touches the target itself, only third-party records. That's why it always runs direct — proxying gives nothing useful here.</p>
+        <summary class="font-medium cursor-pointer py-2">What does subfinder do?</summary>
+
+        <h4 class="font-semibold mt-3 mb-1">What it does</h4>
+        <p>Finds subdomains of a target by querying public OSINT sources — certificate transparency logs, AlienVault, HackerTarget, Wayback Machine, etc. Passive: it never touches the target itself, only third-party records.</p>
+
+        <h4 class="font-semibold mt-3 mb-1">When to use it</h4>
+        <p>First thing in <a class="text-blue-600 underline" href="#glossary-term-recon" onclick="showTab('glossary')">recon</a> when your target is a domain (not just an IP). Reveals scope you didn't know about — staging servers, dev portals, forgotten APIs. Pairs with gobuster's dns mode (which is active brute-force) for more coverage. Always runs with <code>direct</code> egress — <a class="text-blue-600 underline" href="#glossary-term-tor" onclick="showTab('glossary')">Tor</a> would proxy the OSINT API queries, not the queries-about-the-target, so it gains nothing.</p>
+
+        <h4 class="font-semibold mt-3 mb-1">Reading the output</h4>
+        <ul class="list-disc list-inside space-y-1">
+          <li>One line per discovered subdomain. Some will be alive, some long-dead — subfinder doesn't probe.</li>
+          <li>Big targets return hundreds of subdomains in seconds. Pipe the list into nmap or httpx to see which still resolve.</li>
+          <li>If it returns nothing, either the domain has no public subdomain footprint (unusual for real targets), or the OSINT sources are rate-limiting you — try again later.</li>
+        </ul>
+
+        <h4 class="font-semibold mt-3 mb-1">Try this first</h4>
+        <div class="space-y-2">
+          <p><span class="font-medium">Public:</span> Domain <code>hackerone.com</code>. Returns dozens of subdomains in 5-10 seconds — a known target with lots of public infrastructure.</p>
+          <p>(No local option — passive OSINT needs a real domain to query.)</p>
+        </div>
       </details>
       <form id="subfinder-form" class="space-y-2">
         <label class="block text-sm">
