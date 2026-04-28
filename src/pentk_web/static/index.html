@@ -110,8 +110,27 @@
     <section data-pane="scan" class="hidden space-y-3">
       <h2 class="text-xl font-semibold">Run nmap</h2>
       <details class="bg-amber-50 border border-amber-200 rounded p-3 text-sm">
-        <summary class="font-medium cursor-pointer">What does nmap do?</summary>
-        <p class="mt-2">nmap finds which TCP ports are open on a target and tries to identify the service running on each. It is the first thing you run on a new box. Results tell you what to attack next.</p>
+        <summary class="font-medium cursor-pointer py-2">What does nmap do?</summary>
+
+        <h4 class="font-semibold mt-3 mb-1">What it does</h4>
+        <p>Sends a TCP connect attempt to each <a class="text-blue-600 underline" href="#glossary-term-port" onclick="showTab('glossary')">port</a> on the target and reports which ones accepted the connection, plus what <a class="text-blue-600 underline" href="#glossary-term-service" onclick="showTab('glossary')">service</a> is running there.</p>
+
+        <h4 class="font-semibold mt-3 mb-1">When to use it</h4>
+        <p>First thing you run on every new box. Tells you the attack surface — without it you have nothing to enumerate. Comes after subfinder (when you have a domain and want to know which subdomains exist) and before whatweb / ffuf / gobuster (which need an open HTTP port to chew on).</p>
+
+        <h4 class="font-semibold mt-3 mb-1">Reading the output</h4>
+        <ul class="list-disc list-inside space-y-1">
+          <li>The <strong>Port</strong> column shows port number + protocol (e.g. <code>22/tcp</code>).</li>
+          <li>The <strong>State</strong> column says <code>open</code> when something is actively accepting connections. Closed/filtered ports aren't shown.</li>
+          <li>The <strong>Service</strong> column is nmap's guess at what's listening — version included when it could fingerprint it. <code>OpenSSH 9.1</code> and <code>nginx 1.18.0</code> are good leads to research for known CVEs.</li>
+          <li>If it says "No open ports found," the host either has no exposed services or a firewall is dropping packets. Try <code>-Pn</code> equivalents (already on) or check with ping first.</li>
+        </ul>
+
+        <h4 class="font-semibold mt-3 mb-1">Try this first</h4>
+        <div class="space-y-2">
+          <p><span class="font-medium">Local:</span> Target <code>127.0.0.1</code>, ports <code>8000</code>. The toolkit itself is listening on 8000 — you should see one open port (your own uvicorn).</p>
+          <p><span class="font-medium">Public:</span> Target <code>scanme.nmap.org</code>, ports left blank. nmap explicitly authorizes this host for testing. Expect 22/ssh and 80/http.</p>
+        </div>
       </details>
       <form id="scan-form" class="space-y-2">
         <label class="block text-sm">
@@ -154,8 +173,26 @@
     <section data-pane="ffuf" class="hidden space-y-3">
       <h2 class="text-xl font-semibold">Run ffuf</h2>
       <details class="bg-amber-50 border border-amber-200 rounded p-3 text-sm">
-        <summary class="font-medium cursor-pointer">What does ffuf do?</summary>
-        <p class="mt-2">ffuf finds hidden web pages by trying words from a list against a <code>FUZZ</code> placeholder in the URL. Example: <code>http://target/FUZZ</code> tries <code>http://target/admin</code>, <code>http://target/login</code>, etc., and reports which ones the server actually returns. Useful right after nmap finds an open HTTP port.</p>
+        <summary class="font-medium cursor-pointer py-2">What does ffuf do?</summary>
+
+        <h4 class="font-semibold mt-3 mb-1">What it does</h4>
+        <p>Brute-forces hidden web paths by substituting each entry from a wordlist into the <code>FUZZ</code> placeholder in your URL, sending each request, and reporting which ones the server actually answered (i.e. didn't return 404).</p>
+
+        <h4 class="font-semibold mt-3 mb-1">When to use it</h4>
+        <p>Right after nmap finds an open HTTP port. Good for finding admin panels, backup files, exposed config, hidden APIs. Pairs with whatweb — whatweb tells you what tech is running, ffuf finds the unlisted endpoints. Slower than gobuster's dir mode but more flexible.</p>
+
+        <h4 class="font-semibold mt-3 mb-1">Reading the output</h4>
+        <ul class="list-disc list-inside space-y-1">
+          <li>The <strong>URL/Path</strong> column shows what ffuf hit that returned a non-default response.</li>
+          <li>The <strong>Status</strong> column is the HTTP code: <code>200</code> means the page exists, <code>301/302</code> means a redirect (often to a login), <code>403</code> means it exists but you can't see it (still useful — a hidden admin panel often returns 403).</li>
+          <li>The <strong>Length</strong> column is the response body size. Suspicious if many entries have the exact same length — that often means the server is returning a generic page for everything (false positives).</li>
+        </ul>
+
+        <h4 class="font-semibold mt-3 mb-1">Try this first</h4>
+        <div class="space-y-2">
+          <p><span class="font-medium">Local:</span> In a WSL terminal, run <code>python3 -m http.server 9090</code>. Then in this form: target URL <code>http://127.0.0.1:9090/FUZZ</code>, wordlist <code>/snap/seclists/current/Discovery/Web-Content/common.txt</code>. You'll see a few hits for things like <code>.git</code>, <code>.bashrc</code> if your WSL home dir has them.</p>
+          <p><span class="font-medium">Public:</span> Target <code>http://example.com/FUZZ</code> with the same wordlist. Most paths return 404; you'll see a 200 for <code>/</code> or similar.</p>
+        </div>
       </details>
       <form id="ffuf-form" class="space-y-2">
         <label class="block text-sm">
@@ -195,8 +232,27 @@
     <section data-pane="gobuster" class="hidden space-y-3">
       <h2 class="text-xl font-semibold">Run gobuster</h2>
       <details class="bg-amber-50 border border-amber-200 rounded p-3 text-sm">
-        <summary class="font-medium cursor-pointer">What does gobuster do?</summary>
-        <p class="mt-2">gobuster brute-forces three things depending on mode: <strong>dir</strong> finds hidden web paths (like ffuf, slightly different output); <strong>dns</strong> finds subdomains by trying names against the target apex; <strong>vhost</strong> finds virtual hosts running on the same IP by varying the HTTP Host header. Pick mode based on what you have: a URL → dir or vhost; a domain → dns.</p>
+        <summary class="font-medium cursor-pointer py-2">What does gobuster do?</summary>
+
+        <h4 class="font-semibold mt-3 mb-1">What it does</h4>
+        <p>Brute-forces three different things depending on mode: <strong>dir</strong> finds hidden web paths (like ffuf), <strong>dns</strong> finds subdomains by trying names against the apex, <strong>vhost</strong> finds virtual hosts running on the same IP by varying the HTTP <code>Host</code> header.</p>
+
+        <h4 class="font-semibold mt-3 mb-1">When to use it</h4>
+        <p>Pick mode based on what you have: a URL → <code>dir</code> or <code>vhost</code>; a domain you want subdomains for → <code>dns</code>. Use after subfinder (which is passive OSINT) when you want active brute-force on top. <code>dir</code> mode overlaps with ffuf — pick whichever you prefer; the output is similar.</p>
+
+        <h4 class="font-semibold mt-3 mb-1">Reading the output</h4>
+        <ul class="list-disc list-inside space-y-1">
+          <li>In <strong>dir</strong> mode: lines like <code>/admin (Status: 301)</code> — same interpretation as ffuf statuses.</li>
+          <li>In <strong>dns</strong> mode: lines like <code>Found: api.example.com</code> — every line is a real subdomain.</li>
+          <li>In <strong>vhost</strong> mode: lines like <code>Found: dev.example.com (Status: 200) [Size: 4321]</code> — virtual hosts the server answers to differently than the apex.</li>
+          <li>If the run finishes silently with no findings, the wordlist may be too small or the target is rate-limiting you (status 429, often hidden in stderr).</li>
+        </ul>
+
+        <h4 class="font-semibold mt-3 mb-1">Try this first</h4>
+        <div class="space-y-2">
+          <p><span class="font-medium">Local (dir mode):</span> Spin up <code>python3 -m http.server 9090</code> in a WSL terminal. In this form: mode <code>dir</code>, target <code>http://127.0.0.1:9090/</code>, wordlist <code>/snap/seclists/current/Discovery/Web-Content/common.txt</code>.</p>
+          <p><span class="font-medium">Public (dns mode):</span> Mode <code>dns</code>, target <code>example.com</code>, wordlist <code>/snap/seclists/current/Discovery/DNS/subdomains-top1million-110000.txt</code>.</p>
+        </div>
       </details>
       <form id="gobuster-form" class="space-y-2">
         <label class="block text-sm">
