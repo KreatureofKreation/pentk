@@ -48,7 +48,7 @@
         <p>Compares your direct public IP to your <a class="text-blue-600 underline" href="#glossary-term-proxy" onclick="showTab('glossary')">proxy</a> public IP. If they match (or the proxy is unreachable), pentk refuses to run any scan tagged for proxy egress.</p>
 
         <h4 class="font-semibold mt-3 mb-1">When to use it</h4>
-        <p>Run this every time you start a session, and again after editing <code>~/.pentk/config.toml</code> or <code>.env</code>. If you skip it, a misconfigured proxy will silently leak your real IP through nmap, ffuf, etc.</p>
+        <p>Run this every time you start a session, and again after editing <code>~/.pentk/config.toml</code> or <code>.env</code>. If you skip it, a misconfigured proxy will silently leak your real IP through any scan whose <a class="text-blue-600 underline" href="#glossary-term-egress" onclick="showTab('glossary')">egress</a> is set to use the proxy.</p>
 
         <h4 class="font-semibold mt-3 mb-1">Reading the output</h4>
         <ul class="list-disc list-inside space-y-1">
@@ -59,7 +59,7 @@
 
         <h4 class="font-semibold mt-3 mb-1">Try this first</h4>
         <div class="space-y-2">
-          <p><span class="font-medium">Local:</span> Just hit <em>Run check</em>. Tor SOCKS5 should be on <code>127.0.0.1:9050</code>. Expect a green banner with a Tor exit IP somewhere in Europe or North America.</p>
+          <p><span class="font-medium">Local:</span> Just hit <em>Run check</em>. Tor SOCKS5 should be on <code>127.0.0.1:9050</code>. Expect a green banner with a <a class="text-blue-600 underline" href="#glossary-term-tor-exit-node" onclick="showTab('glossary')">Tor exit IP</a> somewhere in Europe or North America.</p>
           <p><span class="font-medium">Next step once basics click:</span> <a href="https://app.hackthebox.com/starting-point" target="_blank" rel="noopener" class="text-blue-600 underline">HackTheBox Starting Point</a> — free tier, gives you a real lab target IP over their VPN.</p>
         </div>
       </details>
@@ -356,7 +356,7 @@
         <p>Finds subdomains of a target by querying public OSINT sources — certificate transparency logs, AlienVault, HackerTarget, Wayback Machine, etc. Passive: it never touches the target itself, only third-party records.</p>
 
         <h4 class="font-semibold mt-3 mb-1">When to use it</h4>
-        <p>First thing in <a class="text-blue-600 underline" href="#glossary-term-recon" onclick="showTab('glossary')">recon</a> when your target is a domain (not just an IP). Reveals scope you didn't know about — staging servers, dev portals, forgotten APIs. Pairs with gobuster's dns mode (which is active brute-force) for more coverage. Always runs with <code>direct</code> egress — <a class="text-blue-600 underline" href="#glossary-term-tor" onclick="showTab('glossary')">Tor</a> would proxy the OSINT API queries, not the queries-about-the-target, so it gains nothing.</p>
+        <p>First thing in <a class="text-blue-600 underline" href="#glossary-term-recon" onclick="showTab('glossary')">recon</a> when your target is a domain (not just an IP). Reveals scope you didn't know about — staging servers, dev portals, forgotten APIs. Pairs with gobuster's dns mode (which is active brute-force) for more coverage. Always runs with <code>direct</code> egress — <a class="text-blue-600 underline" href="#glossary-term-tor" onclick="showTab('glossary')">Tor</a> would only proxy the OSINT API queries (not anything that touches the target), and most OSINT services rate-limit Tor exit nodes anyway.</p>
 
         <h4 class="font-semibold mt-3 mb-1">Reading the output</h4>
         <ul class="list-disc list-inside space-y-1">
@@ -494,12 +494,12 @@
         <label class="block text-sm">
           <span class="font-medium">LHOST</span>
           <input name="lhost" required placeholder="100.64.x.y" class="block border rounded px-2 py-1 w-full font-mono">
-          <span class="text-xs text-slate-500 block mt-0.5">Same meaning as in revshell. Auto-filled from Tailscale.</span>
+          <span class="text-xs text-slate-500 block mt-0.5">Your callback IP. Auto-filled from Tailscale. Use 127.0.0.1 for local-only testing.</span>
         </label>
         <label class="block text-sm">
           <span class="font-medium">LPORT</span>
           <input name="lport" type="number" inputmode="numeric" pattern="[0-9]+" min="1" max="65535" value="4444" required class="block border rounded px-2 py-1 w-full font-mono">
-          <span class="text-xs text-slate-500 block mt-0.5">Same meaning as in revshell. Must match your listener LPORT.</span>
+          <span class="text-xs text-slate-500 block mt-0.5">Any 1024-65535 that's free. Listener and payload must use the same number.</span>
         </label>
         <label class="block text-sm">
           <span class="font-medium">Output filename (basename only)</span>
@@ -598,14 +598,14 @@
         <h3 class="font-semibold mb-2">Concepts</h3>
         <dl class="space-y-3 text-sm">
           <div id="glossary-term-bind-shell"><dt class="font-medium">bind shell</dt><dd>Opposite of a reverse shell. Target opens a port and waits; attacker connects in. Rare in practice because most targets sit behind firewalls that block inbound — that's why we usually use reverse shells.</dd></div>
-          <div id="glossary-term-egress"><dt class="font-medium">egress</dt><dd>The way a scan leaves your machine. <code>direct</code> means your real IP is visible. <code>privado</code> (the API value) means via a SOCKS5 proxy — Tor by default in pentk.</dd></div>
+          <div id="glossary-term-egress"><dt class="font-medium">egress</dt><dd>The way a scan leaves your machine. <code>direct</code> means your real IP is visible. The "Tor / SOCKS5" option means via a SOCKS5 proxy — Tor by default in pentk.</dd></div>
           <div id="glossary-term-engagement"><dt class="font-medium">engagement</dt><dd>A scoped piece of work. One target, one box, or one network. All scans, hosts, and findings belong to an engagement so you can keep separate jobs separate.</dd></div>
           <div id="glossary-term-lhost"><dt class="font-medium">LHOST</dt><dd>"Listening host." The IP your payload calls back to — i.e. your IP from the target's point of view. Auto-filled from Tailscale when available.</dd></div>
           <div id="glossary-term-lport"><dt class="font-medium">LPORT</dt><dd>"Listening port." The port your listener binds and the port your payload connects to. Must match between the listener and the payload.</dd></div>
           <div id="glossary-term-listener"><dt class="font-medium">listener</dt><dd>A program (in pentk's case <code>socat</code> plus a Unix-socket bridge) that binds a TCP port and waits for a reverse shell to connect in, then gives you an interactive terminal.</dd></div>
           <div id="glossary-term-payload"><dt class="font-medium">payload</dt><dd>A small program or script that, when run on the target, makes the target connect back to your listener. Generated by <code>msfvenom</code> or <code>revshell</code>.</dd></div>
           <div id="glossary-term-port"><dt class="font-medium">port</dt><dd>A numeric label (1–65535) on a TCP/IP service. nmap finds which ports on a host are open — i.e. have something listening.</dd></div>
-          <div id="glossary-term-proxy"><dt class="font-medium">proxy</dt><dd>A relay between you and the target. pentk uses SOCKS5 proxies. Tor is one. Mullvad and IVPN are others. The <code>egress=privado</code> option routes scans through whatever proxy you have configured in <code>~/.pentk/config.toml</code>.</dd></div>
+          <div id="glossary-term-proxy"><dt class="font-medium">proxy</dt><dd>A relay between you and the target. pentk uses SOCKS5 proxies. Tor is one. Mullvad and IVPN are others. Selecting "Tor / SOCKS5" as Origin on a scan routes it through the proxy configured in <code>~/.pentk/config.toml</code> (defaults to Tor at <code>127.0.0.1:9050</code>).</dd></div>
           <div id="glossary-term-recon"><dt class="font-medium">recon</dt><dd>"Reconnaissance." The pre-attack phase of finding out what's on the target — hosts, services, technologies, subdomains. nmap, ffuf, whatweb, subfinder all do recon.</dd></div>
           <div id="glossary-term-reverse-shell"><dt class="font-medium">reverse shell</dt><dd>A shell session where the target (the compromised box) connects out to you, instead of you connecting to the target. Useful because most targets sit behind firewalls that block inbound but allow outbound.</dd></div>
           <div id="glossary-term-scope"><dt class="font-medium">scope</dt><dd>What you're allowed to scan. Always confirm scope in writing before scanning anything you don't own. Scanning out of scope is illegal even in some CTFs.</dd></div>
