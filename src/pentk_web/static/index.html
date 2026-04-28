@@ -40,6 +40,30 @@
     <!-- Dashboard -->
     <section data-pane="dashboard" class="space-y-3">
       <h2 class="text-xl font-semibold">Egress check</h2>
+
+      <details class="bg-amber-50 border border-amber-200 rounded p-3 text-sm">
+        <summary class="font-medium cursor-pointer py-2">What does this do?</summary>
+
+        <h4 class="font-semibold mt-3 mb-1">What it does</h4>
+        <p>Compares your direct public IP to your <a class="text-blue-600 underline" href="#glossary-term-proxy" onclick="showTab('glossary')">proxy</a> public IP. If they match (or the proxy is unreachable), pentk refuses to run any scan tagged for proxy egress.</p>
+
+        <h4 class="font-semibold mt-3 mb-1">When to use it</h4>
+        <p>Run this every time you start a session, and again after editing <code>~/.pentk/config.toml</code> or <code>.env</code>. If you skip it, a misconfigured proxy will silently leak your real IP through nmap, ffuf, etc.</p>
+
+        <h4 class="font-semibold mt-3 mb-1">Reading the output</h4>
+        <ul class="list-disc list-inside space-y-1">
+          <li><strong>Green banner</strong> + two different IPs → proxy is healthy. Safe to run scans.</li>
+          <li><strong>Red banner "Proxy unreachable"</strong> → proxy daemon (e.g. <a class="text-blue-600 underline" href="#glossary-term-tor" onclick="showTab('glossary')">Tor</a>) is not running, or the host/port in config.toml is wrong.</li>
+          <li><strong>Red banner "TUNNEL BROKEN"</strong> → both IPs match. Tunnel exists but isn't actually hiding you. Stop and fix.</li>
+        </ul>
+
+        <h4 class="font-semibold mt-3 mb-1">Try this first</h4>
+        <div class="space-y-2">
+          <p><span class="font-medium">Local:</span> Just hit <em>Run check</em>. Tor SOCKS5 should be on <code>127.0.0.1:9050</code>. Expect a green banner with a Tor exit IP somewhere in Europe or North America.</p>
+          <p><span class="font-medium">Next step once basics click:</span> <a href="https://app.hackthebox.com/starting-point" target="_blank" rel="noopener" class="text-blue-600 underline">HackTheBox Starting Point</a> — free tier, gives you a real lab target IP over their VPN.</p>
+        </div>
+      </details>
+
       <p class="text-sm text-slate-600">Confirms whether your proxy (Tor by default) is up and hiding your real IP. Run before any scan.</p>
       <button id="check-egress" class="bg-blue-600 text-white px-3 py-2 rounded">Run check</button>
       <div id="egress-result" class="hidden mt-3 border rounded p-3 bg-white"></div>
@@ -48,6 +72,29 @@
     <!-- Engagements -->
     <section data-pane="engagements" class="hidden space-y-3">
       <h2 class="text-xl font-semibold">Engagements</h2>
+
+      <details class="bg-amber-50 border border-amber-200 rounded p-3 text-sm">
+        <summary class="font-medium cursor-pointer py-2">What is an engagement?</summary>
+
+        <h4 class="font-semibold mt-3 mb-1">What it does</h4>
+        <p>An <a class="text-blue-600 underline" href="#glossary-term-engagement" onclick="showTab('glossary')">engagement</a> is the scope container for one piece of work — one target, one box, or one network. Every scan, host, finding, and payload is filed under an engagement so you can keep separate jobs separate.</p>
+
+        <h4 class="font-semibold mt-3 mb-1">When to use it</h4>
+        <p>Create an engagement before you run anything else. Without an active engagement selected in the header dropdown, every Run button stays disabled. Make a new engagement for each box, lab, or client job — never share an engagement across two unrelated targets.</p>
+
+        <h4 class="font-semibold mt-3 mb-1">Reading the output</h4>
+        <ul class="list-disc list-inside space-y-1">
+          <li>The list below shows every engagement you've created, with creation timestamp.</li>
+          <li>The header dropdown shows the same names — pick one to make it active. The pick persists across page reloads.</li>
+          <li>Engagements have no delete button by design; cleanup is manual via the database. <a class="text-blue-600 underline" href="#glossary-term-scope" onclick="showTab('glossary')">Scope</a> matters — a long-running list is a feature, not clutter.</li>
+        </ul>
+
+        <h4 class="font-semibold mt-3 mb-1">Try this first</h4>
+        <div class="space-y-2">
+          <p><span class="font-medium">Local:</span> Type <code>lab-1</code> in the box and tap <em>+ New</em>. Should appear in the list and auto-fill the header dropdown.</p>
+        </div>
+      </details>
+
       <p class="text-sm text-slate-600">An <em>engagement</em> is a project folder for one target box, network, or lab. Each scan and host belongs to an engagement.</p>
       <form id="new-eng" class="space-y-1">
         <div class="flex gap-2">
