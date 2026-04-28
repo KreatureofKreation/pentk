@@ -32,6 +32,7 @@
     <button data-tab="revshell" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">Generate revshell</button>
     <button data-tab="msfvenom" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">Generate msfvenom</button>
     <button data-tab="listener" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">Listener</button>
+    <button data-tab="glossary" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">Glossary</button>
   </nav>
 
   <main class="p-4 max-w-3xl mx-auto space-y-4">
@@ -357,6 +358,67 @@
       <div id="listener-status" class="hidden border rounded p-3 bg-white"></div>
       <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/xterm@5.5.0/css/xterm.css">
       <div id="listener-term" class="hidden bg-black p-2 rounded" style="height: 60vh"></div>
+    </section>
+
+    <!-- Glossary -->
+    <section data-pane="glossary" class="hidden space-y-4">
+      <h2 class="text-xl font-semibold">Glossary</h2>
+
+      <div class="bg-white border rounded p-3">
+        <h3 class="font-semibold mb-2">Workflow at a glance</h3>
+        <ol class="list-decimal list-inside space-y-1 text-sm">
+          <li>Pick / define a target — <button class="text-blue-600 underline" onclick="showTab('engagements')">Engagements</button></li>
+          <li>Confirm the proxy is up — <button class="text-blue-600 underline" onclick="showTab('dashboard')">Dashboard</button></li>
+          <li>Discover scope (subdomains) — <button class="text-blue-600 underline" onclick="showTab('subfinder')">subfinder</button></li>
+          <li>Map services on each host — <button class="text-blue-600 underline" onclick="showTab('scan')">nmap</button></li>
+          <li>Fingerprint web apps — <button class="text-blue-600 underline" onclick="showTab('whatweb')">whatweb</button></li>
+          <li>Find hidden web paths — <button class="text-blue-600 underline" onclick="showTab('ffuf')">ffuf</button> or <button class="text-blue-600 underline" onclick="showTab('gobuster')">gobuster</button></li>
+          <li>Pick an exploit (research outside pentk)</li>
+          <li>Generate a payload — <button class="text-blue-600 underline" onclick="showTab('revshell')">revshell</button> or <button class="text-blue-600 underline" onclick="showTab('msfvenom')">msfvenom</button></li>
+          <li>Catch the callback — <button class="text-blue-600 underline" onclick="showTab('listener')">Listener</button></li>
+        </ol>
+      </div>
+
+      <div class="bg-white border rounded p-3">
+        <h3 class="font-semibold mb-2">Tools</h3>
+        <table class="w-full text-sm">
+          <thead class="text-left text-xs uppercase tracking-wide text-slate-500">
+            <tr><th class="py-1">Tool</th><th class="py-1">Summary</th><th class="py-1 text-right">Open</th></tr>
+          </thead>
+          <tbody class="divide-y">
+            <tr><td class="py-2 font-mono">nmap</td><td class="py-2">Sends a TCP connect attempt to each port on the target and reports which ones accepted the connection.</td><td class="py-2 text-right"><button class="text-blue-600 underline" onclick="showTab('scan')">→</button></td></tr>
+            <tr><td class="py-2 font-mono">ffuf</td><td class="py-2">Brute-forces hidden web paths by trying every entry from a wordlist where you put the FUZZ placeholder in the URL.</td><td class="py-2 text-right"><button class="text-blue-600 underline" onclick="showTab('ffuf')">→</button></td></tr>
+            <tr><td class="py-2 font-mono">gobuster</td><td class="py-2">Brute-forces hidden web paths, subdomains, or virtual hosts depending on mode. Similar to ffuf but separate output style.</td><td class="py-2 text-right"><button class="text-blue-600 underline" onclick="showTab('gobuster')">→</button></td></tr>
+            <tr><td class="py-2 font-mono">whatweb</td><td class="py-2">Fingerprints a single web page — server, CMS, JS frameworks, plugins.</td><td class="py-2 text-right"><button class="text-blue-600 underline" onclick="showTab('whatweb')">→</button></td></tr>
+            <tr><td class="py-2 font-mono">subfinder</td><td class="py-2">Finds subdomains of a target by querying public OSINT sources. Passive — never touches the target.</td><td class="py-2 text-right"><button class="text-blue-600 underline" onclick="showTab('subfinder')">→</button></td></tr>
+            <tr><td class="py-2 font-mono">revshell</td><td class="py-2">Generates a one-liner that, pasted into a compromised target, makes the target connect back to your listener.</td><td class="py-2 text-right"><button class="text-blue-600 underline" onclick="showTab('revshell')">→</button></td></tr>
+            <tr><td class="py-2 font-mono">msfvenom</td><td class="py-2">Builds a binary file (ELF/EXE/PHP/JSP/script) that, when run on a target, opens a reverse shell to your LHOST:LPORT.</td><td class="py-2 text-right"><button class="text-blue-600 underline" onclick="showTab('msfvenom')">→</button></td></tr>
+            <tr><td class="py-2 font-mono">Listener</td><td class="py-2">Binds a TCP port and waits for a reverse shell to connect in, then gives you an interactive terminal in the browser.</td><td class="py-2 text-right"><button class="text-blue-600 underline" onclick="showTab('listener')">→</button></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="bg-white border rounded p-3">
+        <h3 class="font-semibold mb-2">Concepts</h3>
+        <dl class="space-y-3 text-sm">
+          <div id="glossary-term-bind-shell"><dt class="font-medium">bind shell</dt><dd>Opposite of a reverse shell. Target opens a port and waits; attacker connects in. Rare in practice because most targets sit behind firewalls that block inbound — that's why we usually use reverse shells.</dd></div>
+          <div id="glossary-term-egress"><dt class="font-medium">egress</dt><dd>The way a scan leaves your machine. <code>direct</code> means your real IP is visible. <code>privado</code> (the API value) means via a SOCKS5 proxy — Tor by default in pentk.</dd></div>
+          <div id="glossary-term-engagement"><dt class="font-medium">engagement</dt><dd>A scoped piece of work. One target, one box, or one network. All scans, hosts, and findings belong to an engagement so you can keep separate jobs separate.</dd></div>
+          <div id="glossary-term-lhost"><dt class="font-medium">LHOST</dt><dd>"Listening host." The IP your payload calls back to — i.e. your IP from the target's point of view. Auto-filled from Tailscale when available.</dd></div>
+          <div id="glossary-term-lport"><dt class="font-medium">LPORT</dt><dd>"Listening port." The port your listener binds and the port your payload connects to. Must match between the listener and the payload.</dd></div>
+          <div id="glossary-term-listener"><dt class="font-medium">listener</dt><dd>A program (in pentk's case <code>socat</code> plus a Unix-socket bridge) that binds a TCP port and waits for a reverse shell to connect in, then gives you an interactive terminal.</dd></div>
+          <div id="glossary-term-payload"><dt class="font-medium">payload</dt><dd>A small program or script that, when run on the target, makes the target connect back to your listener. Generated by <code>msfvenom</code> or <code>revshell</code>.</dd></div>
+          <div id="glossary-term-port"><dt class="font-medium">port</dt><dd>A numeric label (1–65535) on a TCP/IP service. nmap finds which ports on a host are open — i.e. have something listening.</dd></div>
+          <div id="glossary-term-proxy"><dt class="font-medium">proxy</dt><dd>A relay between you and the target. pentk uses SOCKS5 proxies. Tor is one. Mullvad and IVPN are others. The <code>egress=privado</code> option routes scans through whatever proxy you have configured in <code>~/.pentk/config.toml</code>.</dd></div>
+          <div id="glossary-term-recon"><dt class="font-medium">recon</dt><dd>"Reconnaissance." The pre-attack phase of finding out what's on the target — hosts, services, technologies, subdomains. nmap, ffuf, whatweb, subfinder all do recon.</dd></div>
+          <div id="glossary-term-reverse-shell"><dt class="font-medium">reverse shell</dt><dd>A shell session where the target (the compromised box) connects out to you, instead of you connecting to the target. Useful because most targets sit behind firewalls that block inbound but allow outbound.</dd></div>
+          <div id="glossary-term-scope"><dt class="font-medium">scope</dt><dd>What you're allowed to scan. Always confirm scope in writing before scanning anything you don't own. Scanning out of scope is illegal even in some CTFs.</dd></div>
+          <div id="glossary-term-service"><dt class="font-medium">service</dt><dd>What a port is running. e.g. port 22 / SSH, port 80 / nginx 1.18.0. nmap's <code>-sV</code> flag (which pentk uses by default) tries to identify the service from how it talks.</dd></div>
+          <div id="glossary-term-socks5"><dt class="font-medium">SOCKS5</dt><dd>A network proxy protocol. The toolkit talks SOCKS5 to whatever proxy you configure. <code>socks5://host:port</code> or <code>socks5://user:pass@host:port</code> if it requires auth.</dd></div>
+          <div id="glossary-term-tor"><dt class="font-medium">Tor</dt><dd>A free anonymity network. Each request goes through 3 random Tor relays before hitting the target. pentk uses Tor's local SOCKS5 port (<code>127.0.0.1:9050</code>) by default. Slow for nmap, fine for HTTP.</dd></div>
+          <div id="glossary-term-tor-exit-node"><dt class="font-medium">Tor exit node</dt><dd>The third and last hop in a Tor circuit. The exit node is what the target sees as your IP. Many sites block known Tor exits.</dd></div>
+        </dl>
+      </div>
     </section>
 
   </main>
