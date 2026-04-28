@@ -1,4 +1,4 @@
-"""Pre-flight check: compare direct vs Privado public IP."""
+"""Pre-flight check: compare direct vs proxy (e.g. Tor) public IP."""
 from __future__ import annotations
 
 from dataclasses import dataclass
