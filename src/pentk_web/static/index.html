@@ -48,9 +48,12 @@
     <section data-pane="engagements" class="hidden space-y-3">
       <h2 class="text-xl font-semibold">Engagements</h2>
       <p class="text-sm text-slate-600">An <em>engagement</em> is a project folder for one target box, network, or lab. Each scan and host belongs to an engagement.</p>
-      <form id="new-eng" class="flex gap-2">
-        <input name="name" required placeholder="e.g. HTB-Lame" class="border rounded px-2 py-1 flex-1">
-        <button class="bg-blue-600 text-white px-3 py-1 rounded">+ New</button>
+      <form id="new-eng" class="space-y-1">
+        <div class="flex gap-2">
+          <input name="name" required placeholder="e.g. HTB-Lame" class="border rounded px-2 py-1 flex-1">
+          <button class="bg-blue-600 text-white px-3 py-1 rounded">+ New</button>
+        </div>
+        <span class="text-xs text-slate-500 block mt-0.5">One target, box, or network. e.g. "HTB-Lame" or "client-acme-jan26".</span>
       </form>
       <ul id="eng-list" class="divide-y bg-white border rounded"></ul>
     </section>
@@ -66,11 +69,12 @@
         <label class="block text-sm">
           <span class="font-medium">Target (IP, hostname, or CIDR)</span>
           <input name="target" required placeholder="10.0.0.5" class="block border rounded px-2 py-1 w-full font-mono">
-          <span class="text-xs text-slate-500">Tip: for own lab targets only. Toolkit will warn if target looks public.</span>
+          <span class="text-xs text-slate-500 block mt-0.5">Single host or network range. Public targets only with permission. Use 127.0.0.1 to test against your own machine.</span>
         </label>
         <label class="block text-sm">
           <span class="font-medium">Ports (optional)</span>
           <input name="ports" placeholder="leave blank for top 1000" class="block border rounded px-2 py-1 w-full font-mono">
+          <span class="text-xs text-slate-500 block mt-0.5">Comma-separated (22,80,443) or range (1-1000). Blank = nmap's top 1000.</span>
         </label>
         <label class="block text-sm">
           <span class="font-medium">Timing</span>
@@ -109,14 +113,17 @@
         <label class="block text-sm">
           <span class="font-medium">Target URL (must contain FUZZ)</span>
           <input name="target_url" required placeholder="http://10.0.0.5/FUZZ" class="block border rounded px-2 py-1 w-full font-mono">
+          <span class="text-xs text-slate-500 block mt-0.5">Full URL with FUZZ as the placeholder. ffuf swaps each wordlist entry into FUZZ.</span>
         </label>
         <label class="block text-sm">
           <span class="font-medium">Wordlist path</span>
           <input name="wordlist" required placeholder="/home/you/.pentk/wordlists/common.txt" class="block border rounded px-2 py-1 w-full font-mono">
+          <span class="text-xs text-slate-500 block mt-0.5">Path to a .txt file, one entry per line. Try /snap/seclists/current/Discovery/Web-Content/common.txt.</span>
         </label>
         <label class="block text-sm">
           <span class="font-medium">Extensions (optional, comma-separated)</span>
           <input name="extensions" placeholder="php,html,txt" class="block border rounded px-2 py-1 w-full font-mono">
+          <span class="text-xs text-slate-500 block mt-0.5">Comma-separated, no dots. ffuf appends each to every wordlist entry.</span>
         </label>
         <label class="block text-sm">
           <span class="font-medium">Origin</span>
@@ -155,14 +162,17 @@
         <label class="block text-sm">
           <span class="font-medium">Target (URL for dir/vhost, bare domain for dns)</span>
           <input name="target" required placeholder="http://10.0.0.5/  or  example.com" class="block border rounded px-2 py-1 w-full font-mono">
+          <span class="text-xs text-slate-500 block mt-0.5">URL for dir/vhost (with trailing /), bare domain for dns.</span>
         </label>
         <label class="block text-sm">
           <span class="font-medium">Wordlist path</span>
           <input name="wordlist" required class="block border rounded px-2 py-1 w-full font-mono">
+          <span class="text-xs text-slate-500 block mt-0.5">Same kind as ffuf — .txt, one per line.</span>
         </label>
         <label class="block text-sm">
           <span class="font-medium">Extensions (dir mode only, optional)</span>
           <input name="extensions" placeholder="php,html" class="block border rounded px-2 py-1 w-full font-mono">
+          <span class="text-xs text-slate-500 block mt-0.5">Only honored in dir mode. Comma-separated, no dots.</span>
         </label>
         <label class="block text-sm">
           <span class="font-medium">Origin</span>
@@ -189,6 +199,7 @@
         <label class="block text-sm">
           <span class="font-medium">Target URL</span>
           <input name="target_url" required placeholder="http://10.0.0.5" class="block border rounded px-2 py-1 w-full font-mono">
+          <span class="text-xs text-slate-500 block mt-0.5">Full URL. whatweb checks one page at a time.</span>
         </label>
         <label class="block text-sm">
           <span class="font-medium">Aggression</span>
@@ -223,6 +234,7 @@
         <label class="block text-sm">
           <span class="font-medium">Domain (bare apex)</span>
           <input name="domain" required placeholder="example.com" class="block border rounded px-2 py-1 w-full font-mono">
+          <span class="text-xs text-slate-500 block mt-0.5">Domain only — no http://, no path. e.g. "example.com".</span>
         </label>
         <div class="text-xs text-slate-500 italic">Origin: passive — direct only (no proxy)</div>
         <div id="subfinder-cmd-preview" class="hidden bg-slate-900 text-slate-100 font-mono text-xs p-2 rounded"></div>
@@ -256,10 +268,12 @@
         <label class="block text-sm">
           <span class="font-medium">LHOST (your callback IP — auto-detected from Tailscale)</span>
           <input name="lhost" required placeholder="100.64.x.y" class="block border rounded px-2 py-1 w-full font-mono">
+          <span class="text-xs text-slate-500 block mt-0.5">Your callback IP. Auto-filled from Tailscale. Use 127.0.0.1 for local-only testing.</span>
         </label>
         <label class="block text-sm">
           <span class="font-medium">LPORT (your callback port)</span>
           <input name="lport" type="number" inputmode="numeric" pattern="[0-9]+" min="1" max="65535" value="4444" required class="block border rounded px-2 py-1 w-full font-mono">
+          <span class="text-xs text-slate-500 block mt-0.5">Any 1024-65535 that's free. Listener and payload must use the same number.</span>
         </label>
         <div id="revshell-cmd-preview" class="hidden bg-slate-900 text-slate-100 font-mono text-xs p-2 rounded"></div>
         <button class="bg-green-600 text-white px-3 py-2 rounded">Generate</button>
@@ -297,18 +311,22 @@
             <option value="jsp">jsp</option>
             <option value="py">py</option>
           </select>
+          <span class="text-xs text-slate-500 block mt-0.5">Match the platform of the target. elf for Linux, exe for Windows, php for web shells, raw for shellcode.</span>
         </label>
         <label class="block text-sm">
           <span class="font-medium">LHOST</span>
           <input name="lhost" required placeholder="100.64.x.y" class="block border rounded px-2 py-1 w-full font-mono">
+          <span class="text-xs text-slate-500 block mt-0.5">Same meaning as in revshell. Auto-filled from Tailscale.</span>
         </label>
         <label class="block text-sm">
           <span class="font-medium">LPORT</span>
           <input name="lport" type="number" inputmode="numeric" pattern="[0-9]+" min="1" max="65535" value="4444" required class="block border rounded px-2 py-1 w-full font-mono">
+          <span class="text-xs text-slate-500 block mt-0.5">Same meaning as in revshell. Must match your listener LPORT.</span>
         </label>
         <label class="block text-sm">
           <span class="font-medium">Output filename (basename only)</span>
           <input name="out_filename" required placeholder="rev.elf" class="block border rounded px-2 py-1 w-full font-mono">
+          <span class="text-xs text-slate-500 block mt-0.5">No path separators. Lands at ~/.pentk/payloads/&lt;engagement&gt;/&lt;filename&gt;.</span>
         </label>
         <div id="msfvenom-cmd-preview" class="hidden bg-slate-900 text-slate-100 font-mono text-xs p-2 rounded"></div>
         <button class="bg-green-600 text-white px-3 py-2 rounded">Generate</button>
@@ -332,6 +350,7 @@
         <label class="block text-sm">
           <span class="font-medium">LPORT (must match the LPORT in your revshell/msfvenom payload)</span>
           <input name="lport" type="number" inputmode="numeric" pattern="[0-9]+" min="1" max="65535" value="4444" required class="block border rounded px-2 py-1 w-full font-mono">
+          <span class="text-xs text-slate-500 block mt-0.5">Port the listener binds. Set this BEFORE running the payload. Match the LPORT in your revshell or msfvenom output.</span>
         </label>
         <button class="bg-green-600 text-white px-3 py-2 rounded">Start listener</button>
       </form>
