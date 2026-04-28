@@ -27,7 +27,7 @@ def cmd_init(_args: argparse.Namespace) -> int:
 
     print(f"pentk initialized at {cfg.home}")
     print(f"Edit {cfg.home / 'config.toml'} to change defaults.")
-    print("Set PENTK_PROXY_USER and PENTK_PROXY_PASS in your environment (or .env) for Privado.")
+    print("Set PENTK_PROXY_USER and PENTK_PROXY_PASS in your environment (or .env) if your proxy needs auth.")
     return 0
 
 

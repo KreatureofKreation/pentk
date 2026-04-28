@@ -12,6 +12,8 @@ IPINFO_URL = "https://ipinfo.io/json"
 TIMEOUT_SECONDS = 8.0
 
 
+# Field names use 'privado_*' for API/DB stability (changing them is breaking).
+# User-visible banner strings say "Proxy" — see banner() below.
 @dataclass(frozen=True)
 class EgressCheckResult:
     direct_ip: str | None
