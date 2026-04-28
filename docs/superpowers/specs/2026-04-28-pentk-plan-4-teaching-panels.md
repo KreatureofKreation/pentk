@@ -84,9 +84,9 @@ Each tool's panel lists one Local option and one Public option. Local is always 
 | Egress check (Dashboard) | n/a — just hit Run | n/a |
 | Engagements | Create one named `lab-1` | n/a |
 | nmap | Target `127.0.0.1`, ports `8000` (the toolkit itself is listening) | Target `scanme.nmap.org` (explicitly authorized for nmap testing) |
-| ffuf | In a WSL terminal, run `python3 -m http.server 9090`; ffuf URL `http://127.0.0.1:9090/FUZZ`; wordlist `/usr/share/wordlists/dirb/common.txt` (install `apt install dirb` if missing) | `http://example.com/FUZZ` with same wordlist |
+| ffuf | In a WSL terminal, run `python3 -m http.server 9090`; ffuf URL `http://127.0.0.1:9090/FUZZ`; wordlist `/snap/seclists/current/Discovery/Web-Content/common.txt` | `http://example.com/FUZZ` with same wordlist |
 | gobuster (dir) | same `python3 -m http.server 9090`; target `http://127.0.0.1:9090/`; same wordlist | `http://example.com/` |
-| gobuster (dns) | n/a (DNS doesn't have a localhost analog) | Target `example.com`, wordlist `/usr/share/wordlists/dnsmap.txt` (or any subdomain wordlist) |
+| gobuster (dns) | n/a (DNS doesn't have a localhost analog) | Target `example.com`, wordlist `/snap/seclists/current/Discovery/DNS/subdomains-top1million-110000.txt` |
 | whatweb | `http://127.0.0.1:8000` (the toolkit) | `https://example.com` |
 | subfinder | n/a (passive OSINT — needs real domain) | Domain `hackerone.com` (lots of subdomains, fast result) |
 | revshell | LHOST `127.0.0.1`, LPORT `4444` (use with local listener) | LHOST = your Tailscale IP shown above the field, LPORT `4444` |
@@ -198,7 +198,7 @@ Every input that needs helper text, by tab. Inputs that already have a helper (c
 
 #### Run ffuf
 - **Target URL (must contain FUZZ):** `Full URL with FUZZ as the placeholder. ffuf swaps each wordlist entry into FUZZ.`
-- **Wordlist path:** `Path to a .txt file, one entry per line. Try /usr/share/wordlists/dirb/common.txt.`
+- **Wordlist path:** `Path to a .txt file, one entry per line. Try /snap/seclists/current/Discovery/Web-Content/common.txt.`
 - **Extensions (optional):** `Comma-separated, no dots. ffuf appends each to every wordlist entry.`
 - **Origin:** (no helper)
 
