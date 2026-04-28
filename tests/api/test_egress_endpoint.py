@@ -22,7 +22,7 @@ def test_egress_check_endpoint(tmp_home):
     assert body["privado_ip"] == "198.50.60.70"
     assert body["privado_ok"] is True
     assert body["tunnel_leaks"] is False
-    assert "Privado OK" in body["banner"]
+    assert "Proxy OK" in body["banner"]
 
 
 def test_egress_check_endpoint_tunnel_leak(tmp_home):

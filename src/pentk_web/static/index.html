@@ -39,7 +39,7 @@
     <!-- Dashboard -->
     <section data-pane="dashboard" class="space-y-3">
       <h2 class="text-xl font-semibold">Egress check</h2>
-      <p class="text-sm text-slate-600">Confirms whether your Privado tunnel is up and hiding your real IP. Run before any scan.</p>
+      <p class="text-sm text-slate-600">Confirms whether your proxy (Tor by default) is up and hiding your real IP. Run before any scan.</p>
       <button id="check-egress" class="bg-blue-600 text-white px-3 py-2 rounded">Run check</button>
       <div id="egress-result" class="hidden mt-3 border rounded p-3 bg-white"></div>
     </section>
@@ -83,7 +83,7 @@
         <label class="block text-sm">
           <span class="font-medium">Origin (where scan appears to come from)</span>
           <select name="egress" class="block border rounded px-2 py-1 w-full">
-            <option value="privado" selected>Privado SOCKS5 (your IP hidden)</option>
+            <option value="privado" selected>Tor / SOCKS5 (your IP hidden)</option>
             <option value="direct">Direct (your real IP visible — own lab only)</option>
           </select>
         </label>
@@ -121,7 +121,7 @@
         <label class="block text-sm">
           <span class="font-medium">Origin</span>
           <select name="egress" class="block border rounded px-2 py-1 w-full">
-            <option value="privado" selected>Privado SOCKS5</option>
+            <option value="privado" selected>Tor / SOCKS5</option>
             <option value="direct">Direct</option>
           </select>
         </label>
@@ -167,7 +167,7 @@
         <label class="block text-sm">
           <span class="font-medium">Origin</span>
           <select name="egress" class="block border rounded px-2 py-1 w-full">
-            <option value="privado" selected>Privado SOCKS5</option>
+            <option value="privado" selected>Tor / SOCKS5</option>
             <option value="direct">Direct</option>
           </select>
         </label>
@@ -201,7 +201,7 @@
         <label class="block text-sm">
           <span class="font-medium">Origin</span>
           <select name="egress" class="block border rounded px-2 py-1 w-full">
-            <option value="privado" selected>Privado SOCKS5</option>
+            <option value="privado" selected>Tor / SOCKS5</option>
             <option value="direct">Direct</option>
           </select>
         </label>
