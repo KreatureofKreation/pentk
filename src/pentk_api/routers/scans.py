@@ -1,0 +1,161 @@
+"""REST endpoints for scans. WebSocket added in Task 16."""
+from __future__ import annotations
+
+import asyncio
+import json
+import threading
+from typing import Optional
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, WebSocket, WebSocketDisconnect, status
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from pentk_api.deps import _engine_and_factory, get_proxy, get_session
+from pentk_api.schemas import ScanIn, ScanOut
+from pentk_core.models import Engagement, Host, Scan, ScanOutput
+from pentk_core.proxy import ProxyConfig, redact_proxy_url
+from pentk_core.validators import InvalidInputError
+from pentk_runner.runner import ScanRunner, SubscriberQueue
+from pentk_runner.tools.nmap import NmapArgs, NmapWrapper
+
+router = APIRouter()
+ws_router = APIRouter()
+
+WRAPPERS = {
+    "nmap": NmapWrapper(),
+}
+
+# In-process registry of subscriber queues, keyed by scan_id.
+_SUBSCRIBERS: dict[int, list[SubscriberQueue]] = {}
+
+
+def _to_out(s: Scan) -> ScanOut:
+    return ScanOut(
+        id=s.id, engagement_id=s.engagement_id, host_id=s.host_id,
+        tool=s.tool, egress=s.egress, status=s.status, exit_code=s.exit_code,
+        command=s.command, started_at=s.started_at, finished_at=s.finished_at,
+    )
+
+
+def _build_args(tool: str, raw: dict):
+    if tool == "nmap":
+        return NmapArgs(**raw)
+    raise HTTPException(status.HTTP_400_BAD_REQUEST, f"unknown tool {tool!r}")
+
+
+def _spawn_in_background(scan_id: int, cmd: list[str]) -> None:
+    """Run the scan in a background asyncio loop on a dedicated thread.
+    Tests patch this with a no-op."""
+    _, Factory = _engine_and_factory()
+    sub = SubscriberQueue()
+    _SUBSCRIBERS.setdefault(scan_id, []).append(sub)
+    runner = ScanRunner(session_factory=Factory)
+
+    def _target():
+        asyncio.run(runner.run(scan_id=scan_id, cmd=cmd, subscriber=sub))
+
+    threading.Thread(target=_target, daemon=True).start()
+
+
+@router.post("/scans", response_model=ScanOut, status_code=status.HTTP_202_ACCEPTED)
+def start_scan(
+    body: ScanIn,
+    session: Session = Depends(get_session),
+    proxy: ProxyConfig | None = Depends(get_proxy),
+) -> ScanOut:
+    if session.get(Engagement, body.engagement_id) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "engagement not found")
+    if body.host_id is not None and session.get(Host, body.host_id) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "host not found")
+
+    wrapper = WRAPPERS[body.tool]
+    args = _build_args(body.tool, body.args.model_dump())
+    try:
+        cmd = wrapper.build_command(args, egress=body.egress, proxy=proxy)
+    except (InvalidInputError, ValueError) as e:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(e))
+
+    redacted = redact_proxy_url(" ".join(cmd))
+
+    scan = Scan(
+        engagement_id=body.engagement_id,
+        host_id=body.host_id,
+        tool=body.tool,
+        args_json=json.dumps(body.args.model_dump()),
+        command=redacted,
+        egress=body.egress,
+        status="queued",
+    )
+    session.add(scan)
+    session.commit()
+    session.refresh(scan)
+
+    _spawn_in_background(scan.id, cmd)
+    return _to_out(scan)
+
+
+@router.get("/scans/{sid}", response_model=ScanOut)
+def get_scan(sid: int, session: Session = Depends(get_session)) -> ScanOut:
+    s = session.get(Scan, sid)
+    if s is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "scan not found")
+    return _to_out(s)
+
+
+@router.get("/scans/{sid}/output")
+def get_scan_output(sid: int, session: Session = Depends(get_session)) -> list[dict]:
+    s = session.get(Scan, sid)
+    if s is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "scan not found")
+    rows = session.scalars(
+        select(ScanOutput).where(ScanOutput.scan_id == sid).order_by(ScanOutput.id)
+    ).all()
+    return [{"stream": r.stream, "chunk": r.chunk, "ts": r.ts.isoformat()} for r in rows]
+
+
+@ws_router.websocket("/ws/scans/{sid}")
+async def scan_ws(websocket: WebSocket, sid: int) -> None:
+    await websocket.accept()
+    _, Factory = _engine_and_factory()
+
+    # 1. Replay any existing output to the client.
+    with Factory() as s:
+        scan = s.get(Scan, sid)
+        if scan is None:
+            await websocket.close(code=4404)
+            return
+        rows = s.scalars(
+            select(ScanOutput).where(ScanOutput.scan_id == sid).order_by(ScanOutput.id)
+        ).all()
+        for r in rows:
+            await websocket.send_json({"stream": r.stream, "chunk": r.chunk, "ts": r.ts.isoformat()})
+        terminal = scan.status in {"done", "error", "cancelled"}
+
+    # 2. If scan already finished, send done frame and close.
+    if terminal:
+        await websocket.send_json({"type": "done"})
+        return
+
+    # 3. Otherwise, drain new output via subscriber queue until terminal.
+    subs = _SUBSCRIBERS.get(sid, [])
+    if not subs:
+        # Race: scan ended before we attached a sub. Re-check status.
+        with Factory() as s:
+            scan = s.get(Scan, sid)
+            if scan and scan.status in {"done", "error", "cancelled"}:
+                await websocket.send_json({"type": "done"})
+                return
+        await websocket.send_json({"type": "done"})
+        await websocket.close()
+        return
+
+    sub = subs[0]
+    try:
+        while True:
+            line = await sub.get()
+            await websocket.send_json({"stream": line.stream, "chunk": line.chunk})
+            if line.is_done:
+                await websocket.send_json({"type": "done"})
+                return
+    except WebSocketDisconnect:
+        return

@@ -1,0 +1,89 @@
+"""Subprocess runner: spawns the tool, streams stdout/stderr to DB and to a queue."""
+from __future__ import annotations
+
+import asyncio
+from dataclasses import dataclass
+from typing import Callable
+
+from sqlalchemy.orm import Session
+
+from pentk_core.db import utcnow
+from pentk_core.models import Scan, ScanOutput
+
+
+@dataclass
+class OutputLine:
+    stream: str           # "stdout" | "stderr" | "system"
+    chunk: str
+    is_done: bool = False
+
+
+class SubscriberQueue:
+    """Thin wrapper around asyncio.Queue with a sync drain for tests."""
+
+    def __init__(self) -> None:
+        self._q: asyncio.Queue[OutputLine] = asyncio.Queue()
+
+    async def put(self, line: OutputLine) -> None:
+        await self._q.put(line)
+
+    async def get(self) -> OutputLine:
+        return await self._q.get()
+
+    def drain_nowait(self) -> list[OutputLine]:
+        out: list[OutputLine] = []
+        while not self._q.empty():
+            out.append(self._q.get_nowait())
+        return out
+
+
+class ScanRunner:
+    def __init__(self, session_factory: Callable[[], Session]) -> None:
+        self._session_factory = session_factory
+
+    async def run(self, *, scan_id: int, cmd: list[str], subscriber: SubscriberQueue | None = None) -> None:
+        sub = subscriber or SubscriberQueue()
+        session = self._session_factory()
+
+        scan = session.get(Scan, scan_id)
+        if scan is None:
+            return
+        scan.status = "running"
+        scan.started_at = utcnow()
+        session.commit()
+
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                *cmd,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+        except (FileNotFoundError, PermissionError, OSError) as e:
+            scan.status = "error"
+            scan.exit_code = -1
+            scan.finished_at = utcnow()
+            session.add(ScanOutput(scan_id=scan.id, stream="stderr", chunk=str(e), ts=utcnow()))
+            session.commit()
+            await sub.put(OutputLine(stream="system", chunk=f"failed to start: {e}", is_done=True))
+            return
+
+        async def pump(stream_name: str, reader: asyncio.StreamReader) -> None:
+            while True:
+                raw = await reader.readline()
+                if not raw:
+                    return
+                text = raw.decode("utf-8", errors="replace").rstrip("\n")
+                session.add(ScanOutput(scan_id=scan.id, stream=stream_name, chunk=text, ts=utcnow()))
+                session.commit()
+                await sub.put(OutputLine(stream=stream_name, chunk=text))
+
+        await asyncio.gather(
+            pump("stdout", proc.stdout),
+            pump("stderr", proc.stderr),
+        )
+        rc = await proc.wait()
+        scan.exit_code = rc
+        scan.status = "done" if rc == 0 else "error"
+        scan.finished_at = utcnow()
+        session.commit()
+        await sub.put(OutputLine(stream="system", chunk=f"exit {rc}", is_done=True))

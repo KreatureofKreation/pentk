@@ -1,0 +1,34 @@
+"""FastAPI app factory."""
+from __future__ import annotations
+
+from pathlib import Path
+
+from fastapi import FastAPI
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+
+from pentk_api.routers import egress, engagements, health, hosts, scans
+
+WEB_DIR = Path(__file__).resolve().parent.parent / "pentk_web" / "static"
+
+
+def create_app() -> FastAPI:
+    app = FastAPI(title="pentk", version="0.1.0")
+    app.include_router(health.router, prefix="/api")
+    app.include_router(egress.router, prefix="/api")
+    app.include_router(engagements.router, prefix="/api")
+    app.include_router(hosts.router, prefix="/api")
+    app.include_router(scans.router, prefix="/api")
+    app.include_router(scans.ws_router)  # /ws/* — unprefixed
+
+    if WEB_DIR.exists():
+        app.mount("/static", StaticFiles(directory=str(WEB_DIR)), name="static")
+
+        @app.get("/", include_in_schema=False)
+        def root() -> FileResponse:
+            return FileResponse(str(WEB_DIR / "index.html"))
+
+    return app
+
+
+app = create_app()

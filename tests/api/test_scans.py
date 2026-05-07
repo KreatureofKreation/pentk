@@ -1,0 +1,145 @@
+import time
+
+import pytest
+from fastapi.testclient import TestClient
+
+from pentk_api.main import create_app
+
+
+def _setup(client):
+    e = client.post("/api/engagements", json={"name": "e1"}).json()
+    h = client.post(f"/api/engagements/{e['id']}/hosts", json={"address": "127.0.0.1"}).json()
+    return e, h
+
+
+def test_start_nmap_scan_validates_target(tmp_home):
+    client = TestClient(create_app())
+    e, _ = _setup(client)
+    r = client.post("/api/scans", json={
+        "engagement_id": e["id"],
+        "tool": "nmap",
+        "args": {"target": "10.0.0.1; rm", "timing": "T2"},
+        "egress": "direct",
+    })
+    assert r.status_code == 400
+
+
+def test_start_nmap_scan_creates_row_with_redacted_command(tmp_home, monkeypatch):
+    # Stub the runner so we don't actually exec nmap during this test.
+    from pentk_api.routers import scans as scans_router
+    monkeypatch.setattr(scans_router, "_spawn_in_background", lambda *a, **kw: None)
+
+    client = TestClient(create_app())
+    e, h = _setup(client)
+    r = client.post("/api/scans", json={
+        "engagement_id": e["id"],
+        "host_id": h["id"],
+        "tool": "nmap",
+        "args": {"target": "127.0.0.1", "timing": "T2"},
+        "egress": "direct",
+    })
+    assert r.status_code == 202, r.text
+    sid = r.json()["id"]
+    assert r.json()["status"] == "queued"
+
+    r = client.get(f"/api/scans/{sid}")
+    assert r.status_code == 200
+    assert r.json()["tool"] == "nmap"
+    assert "127.0.0.1" in r.json()["command"]
+
+
+def test_start_scan_unknown_tool_400(tmp_home):
+    client = TestClient(create_app())
+    e, _ = _setup(client)
+    r = client.post("/api/scans", json={
+        "engagement_id": e["id"],
+        "tool": "fakecat-9000",
+        "args": {"target": "127.0.0.1"},
+        "egress": "direct",
+    })
+    assert r.status_code == 422  # pydantic Literal rejects
+
+
+def test_get_scan_output(tmp_home, monkeypatch):
+    from pentk_api.routers import scans as scans_router
+    monkeypatch.setattr(scans_router, "_spawn_in_background", lambda *a, **kw: None)
+
+    client = TestClient(create_app())
+    e, h = _setup(client)
+    r = client.post("/api/scans", json={
+        "engagement_id": e["id"],
+        "host_id": h["id"],
+        "tool": "nmap",
+        "args": {"target": "127.0.0.1"},
+        "egress": "direct",
+    })
+    sid = r.json()["id"]
+    r = client.get(f"/api/scans/{sid}/output")
+    assert r.status_code == 200
+    assert r.json() == []  # no output yet because runner is stubbed
+
+
+@pytest.mark.integration
+def test_real_nmap_against_localhost_runs(tmp_home):
+    """Integration: actually run nmap against 127.0.0.1. Requires nmap binary.
+
+    Skipped by default per the network-quiet workflow. Opt in with
+    `pytest -m integration` when you want to verify the runner end-to-end.
+    """
+    import shutil
+    if not shutil.which("nmap"):
+        pytest.skip("nmap not installed")
+    client = TestClient(create_app())
+    e, h = _setup(client)
+    r = client.post("/api/scans", json={
+        "engagement_id": e["id"],
+        "host_id": h["id"],
+        "tool": "nmap",
+        "args": {"target": "127.0.0.1", "ports": "22", "timing": "T4"},
+        "egress": "direct",
+    })
+    sid = r.json()["id"]
+
+    deadline = time.time() + 30
+    while time.time() < deadline:
+        r = client.get(f"/api/scans/{sid}")
+        if r.json()["status"] in {"done", "error"}:
+            break
+        time.sleep(0.5)
+    assert r.json()["status"] in {"done", "error"}
+    out = client.get(f"/api/scans/{sid}/output").json()
+    assert any("Nmap" in line["chunk"] or "127.0.0.1" in line["chunk"] for line in out)
+
+
+def test_websocket_streams_existing_output_then_closes(tmp_home, monkeypatch):
+    """We send pre-existing scan_output rows on connect, then close on done."""
+    from pentk_api.routers import scans as scans_router
+    monkeypatch.setattr(scans_router, "_spawn_in_background", lambda *a, **kw: None)
+
+    client = TestClient(create_app())
+    e, h = _setup(client)
+    r = client.post("/api/scans", json={
+        "engagement_id": e["id"], "host_id": h["id"],
+        "tool": "nmap", "args": {"target": "127.0.0.1"}, "egress": "direct",
+    })
+    sid = r.json()["id"]
+
+    # Manually mark scan done and insert some output rows so the WS has something to replay.
+    from datetime import datetime, timezone
+    from pentk_api.deps import _engine_and_factory
+    from pentk_core.models import Scan, ScanOutput
+    _, Factory = _engine_and_factory()
+    with Factory() as s:
+        scan = s.get(Scan, sid)
+        scan.status = "done"
+        scan.exit_code = 0
+        s.add(ScanOutput(scan_id=sid, stream="stdout", chunk="hello world", ts=datetime.now(timezone.utc)))
+        s.commit()
+
+    with client.websocket_connect(f"/ws/scans/{sid}") as ws:
+        msg = ws.receive_json()
+        assert msg["stream"] == "stdout"
+        assert msg["chunk"] == "hello world"
+        # Should receive a done frame and then the server closes.
+        msg = ws.receive_json()
+        assert msg.get("type") == "done"
