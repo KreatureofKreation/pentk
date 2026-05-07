@@ -484,3 +484,66 @@ function renderMsfvenomFindings(findings, containerEl) {
   const a = $("#msfvenom-download-link");
   if (a) a.href = `/api/scans/${containerEl.dataset.scanId}/payload`;
 }
+
+// --- loot ----------------------------------------------------------------
+async function loadLoot() {
+  const eid = activeEngagementId();
+  const ul = $("#loot-list");
+  if (eid === null) {
+    ul.innerHTML =
+      '<li class="p-3 text-slate-500 text-sm">No engagements yet — create one first.</li>';
+    return;
+  }
+  const r = await fetch(`/api/engagements/${eid}/loot`);
+  if (!r.ok) {
+    ul.innerHTML = `<li class="p-3 text-red-600 text-sm">Failed to load loot: ${escapeHtml(await formatApiError(r))}</li>`;
+    return;
+  }
+  const rows = await r.json();
+  ul.innerHTML = rows.length === 0
+    ? '<li class="p-3 text-slate-500 text-sm">No loot yet.</li>'
+    : rows.map(l => `<li class="p-3 flex justify-between items-start gap-3">
+        <div>
+          <div class="text-sm"><span class="font-mono bg-slate-200 px-1 rounded">${escapeHtml(l.kind)}</span> ${escapeHtml(l.label || "")}</div>
+          <pre class="text-xs text-slate-600 font-mono whitespace-pre-wrap">${escapeHtml(JSON.stringify(l.data ?? {}, null, 2))}</pre>
+        </div>
+        <button data-loot-del="${l.id}" data-loot-eng="${eid}" class="text-red-600 text-sm">Delete</button>
+      </li>`).join("");
+}
+
+$("#loot-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const eid = requireEngagement();
+  if (eid === null) return;
+  const f = ev.target;
+  let data = null;
+  if (f.data.value.trim()) {
+    try { data = JSON.parse(f.data.value); }
+    catch (e) { alert("Data must be valid JSON: " + e.message); return; }
+  }
+  const r = await fetch(`/api/engagements/${eid}/loot`, {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({kind: f.kind.value, label: f.label.value || null, data}),
+  });
+  if (!r.ok) { alert("Failed: " + await formatApiError(r)); return; }
+  f.reset();
+  loadLoot();
+});
+
+$("#loot-list").addEventListener("click", async (ev) => {
+  const btn = ev.target.closest("[data-loot-del]");
+  if (!btn) return;
+  if (!confirm("Delete this loot entry?")) return;
+  const lid = btn.dataset.lootDel, eid = btn.dataset.lootEng;
+  const r = await fetch(`/api/engagements/${eid}/loot/${lid}`, {method: "DELETE"});
+  if (r.ok) loadLoot();
+  else alert("Delete failed: " + await formatApiError(r));
+});
+
+// Refresh loot whenever the tab is shown.
+$('[data-tab="loot"]').addEventListener("click", loadLoot);
+// Refresh when the active engagement changes too.
+$("#active-engagement").addEventListener("change", () => {
+  if (!$('[data-pane="loot"]').classList.contains("hidden")) loadLoot();
+});
