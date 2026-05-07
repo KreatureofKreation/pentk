@@ -179,6 +179,7 @@ $("#scan-form").addEventListener("submit", async (ev) => {
   out._findingsContainer = $("#scan-findings");
   out._findingsRenderer = renderNmapFindings;
   out._findingsContainer.dataset.scanId = String(scan.id);
+  out._findingsContainer.dataset.target = body.args.target;
   out._findingsDetailsId = "scan-output-details";
   attachWS(scan.id, out, "scan-status");
 });
@@ -438,14 +439,22 @@ function renderNmapFindings(findings, containerEl) {
     containerEl.innerHTML = '<div class="text-sm text-slate-500">No open ports found.</div>';
     return;
   }
+  // Resolve target host: use the table's data-target attribute set by the form on submit.
+  const targetHost = containerEl.dataset.target || "TARGET";
   const rows = findings.map(f => {
     const d = f.data;
     const svc = [d.service_name, d.product, d.version].filter(Boolean).join(" ");
     const cls = window.classifyNmapFinding ? window.classifyNmapFinding(f) : null;
     const rowClass = cls ? severityRowClass(cls.severity) : "border-t";
+    const steps = window.suggestNextSteps ? window.suggestNextSteps(f) : [];
+    const stepsHtml = steps.length ? steps.map(s => {
+      const prefillJson = JSON.stringify(s.prefill).replace(/"/g, "&quot;");
+      const prefillResolved = prefillJson.replace(/TARGET/g, targetHost);
+      return `<button class="next-step-btn inline-block mt-1 mr-1 text-xs bg-slate-700 text-white px-2 py-1 rounded" data-tab="${escapeHtml(s.tab)}" data-prefill="${prefillResolved}">→ ${escapeHtml(s.label)}</button>`;
+    }).join("") : "";
     const reasonCell = cls
-      ? `<td class="px-2 py-1 text-xs ${severityTextClass(cls.severity)}"><span class="font-semibold uppercase mr-1">${escapeHtml(cls.severity)}</span>${escapeHtml(cls.reason)}</td>`
-      : `<td class="px-2 py-1 text-xs text-slate-400">—</td>`;
+      ? `<td class="px-2 py-1 text-xs ${severityTextClass(cls.severity)}"><div><span class="font-semibold uppercase mr-1">${escapeHtml(cls.severity)}</span>${escapeHtml(cls.reason)}</div>${stepsHtml}</td>`
+      : `<td class="px-2 py-1 text-xs text-slate-400">—${stepsHtml ? `<div>${stepsHtml}</div>` : ""}</td>`;
     return `<tr class="${rowClass}">
       <td class="px-2 py-1 font-mono">${escapeHtml(d.port)}/${escapeHtml(d.protocol)}</td>
       <td class="px-2 py-1">${escapeHtml(d.state)}</td>
@@ -460,6 +469,28 @@ function renderNmapFindings(findings, containerEl) {
       </thead>
       <tbody>${rows}</tbody>
     </table>`;
+
+  // Wire next-step button clicks (event delegation on the container)
+  containerEl.querySelectorAll(".next-step-btn").forEach(btn => {
+    btn.addEventListener("click", (ev) => {
+      const targetTab = btn.dataset.tab;
+      const prefill = JSON.parse(btn.dataset.prefill);
+      handleNextStepClick(targetTab, prefill);
+    });
+  });
+}
+
+function handleNextStepClick(targetTab, prefill) {
+  // Switch to the target tab, then populate the form fields by name.
+  showTab(targetTab);
+  // The form has the same id pattern as the tab: e.g. tab="ffuf" → form id="ffuf-form".
+  // dashboard, engagements, glossary don't have forms — guard.
+  const form = document.querySelector(`#${targetTab}-form`);
+  if (!form) return;
+  for (const [field, value] of Object.entries(prefill)) {
+    const input = form.querySelector(`[name="${field}"]`);
+    if (input) input.value = value;
+  }
 }
 
 // Render ffuf http_endpoint findings as a hit list inside `containerEl`.

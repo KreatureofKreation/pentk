@@ -76,6 +76,56 @@ const FFUF_PATH_PATTERNS = {
   ],
 };
 
+window.suggestNextSteps = function(finding) {
+  // Returns an array of {label, tab, prefill: {field: value}}
+  // Empty array if no suggestion.
+  if (finding.kind !== "open_port") return [];
+  const d = finding.data;
+  const steps = [];
+
+  // HTTP / HTTPS ports → recon the web app
+  if ([80, 8080, 8000, 8888].includes(d.port)) {
+    const baseUrl = `http://TARGET:${d.port}`;
+    steps.push({
+      label: "Fingerprint with whatweb",
+      tab: "whatweb",
+      prefill: { target_url: baseUrl }
+    });
+    steps.push({
+      label: "Fuzz paths with ffuf",
+      tab: "ffuf",
+      prefill: { target_url: `${baseUrl}/FUZZ` }
+    });
+  }
+  if ([443, 8443].includes(d.port)) {
+    const baseUrl = `https://TARGET:${d.port}`;
+    steps.push({
+      label: "Fingerprint with whatweb",
+      tab: "whatweb",
+      prefill: { target_url: baseUrl }
+    });
+    steps.push({
+      label: "Fuzz paths with ffuf",
+      tab: "ffuf",
+      prefill: { target_url: `${baseUrl}/FUZZ` }
+    });
+  }
+
+  // SMB → suggest gobuster vhost? Actually no — SMB is its own beast
+  // we don't have an SMB tool. Skip for now.
+
+  // DNS → subfinder
+  if (d.port === 53) {
+    steps.push({
+      label: "Find subdomains via OSINT",
+      tab: "subfinder",
+      prefill: { domain: "TARGET" }
+    });
+  }
+
+  return steps;
+};
+
 window.classifyFfufFinding = function(finding) {
   if (finding.kind !== "http_endpoint") return null;
   const url = (finding.data.url || finding.data.path || "").toLowerCase();
