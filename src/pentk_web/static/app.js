@@ -80,7 +80,7 @@ $("#check-egress").addEventListener("click", async () => {
   out.innerHTML = `
     <div class="font-medium mb-1">${escapeHtml(data.banner)}</div>
     <div class="text-sm">Direct IP: <span class="font-mono">${escapeHtml(data.direct_ip ?? "—")}</span></div>
-    <div class="text-sm">Privado IP: <span class="font-mono">${escapeHtml(data.privado_ip ?? "—")}</span></div>
+    <div class="text-sm">Proxy IP: <span class="font-mono">${escapeHtml(data.privado_ip ?? "—")}</span></div>
   `;
 });
 

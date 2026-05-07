@@ -153,3 +153,12 @@ def test_validate_wordlist_path_rejects_missing(tmp_path, monkeypatch):
     (tmp_path / "wordlists").mkdir()
     with pytest.raises(InvalidInputError):
         validate_wordlist_path(str(tmp_path / "wordlists" / "nope.txt"))
+
+
+def test_validate_wordlist_path_accepts_seclists_snap_root():
+    """Files under /snap/seclists/current/ should be accepted (Plan 4 ffuf panel
+    recommends this path)."""
+    # We can't actually create a file at /snap/seclists/current/ in a test,
+    # so instead just confirm the constant includes the snap path:
+    from pentk_core import validators
+    assert Path("/snap/seclists/current") in validators._WORDLIST_ROOTS
