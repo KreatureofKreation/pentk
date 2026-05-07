@@ -411,6 +411,27 @@ function escapeHtml(s) {
     ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
 }
 
+// Severity → row/text class helpers, used by the vuln-highlighting renderers.
+// `vuln_rules.js` (loaded before app.js) attaches the classifier functions.
+function severityRowClass(sev) {
+  switch (sev) {
+    case "critical": return "border-t bg-red-50";
+    case "warning":  return "border-t bg-amber-50";
+    case "info":     return "border-t bg-blue-50";
+    case "ok":       return "border-t bg-green-50";
+    default:         return "border-t";
+  }
+}
+function severityTextClass(sev) {
+  switch (sev) {
+    case "critical": return "text-red-700";
+    case "warning":  return "text-amber-700";
+    case "info":     return "text-blue-700";
+    case "ok":       return "text-green-700";
+    default:         return "text-slate-500";
+  }
+}
+
 // Render nmap open_port findings as a table inside `containerEl`.
 function renderNmapFindings(findings, containerEl) {
   if (!findings.length) {
@@ -420,16 +441,22 @@ function renderNmapFindings(findings, containerEl) {
   const rows = findings.map(f => {
     const d = f.data;
     const svc = [d.service_name, d.product, d.version].filter(Boolean).join(" ");
-    return `<tr class="border-t">
+    const cls = window.classifyNmapFinding ? window.classifyNmapFinding(f) : null;
+    const rowClass = cls ? severityRowClass(cls.severity) : "border-t";
+    const reasonCell = cls
+      ? `<td class="px-2 py-1 text-xs ${severityTextClass(cls.severity)}"><span class="font-semibold uppercase mr-1">${escapeHtml(cls.severity)}</span>${escapeHtml(cls.reason)}</td>`
+      : `<td class="px-2 py-1 text-xs text-slate-400">—</td>`;
+    return `<tr class="${rowClass}">
       <td class="px-2 py-1 font-mono">${escapeHtml(d.port)}/${escapeHtml(d.protocol)}</td>
       <td class="px-2 py-1">${escapeHtml(d.state)}</td>
       <td class="px-2 py-1 font-mono text-xs">${escapeHtml(svc || "—")}</td>
+      ${reasonCell}
     </tr>`;
   }).join("");
   containerEl.innerHTML = `
     <table class="w-full text-sm bg-white border rounded">
       <thead class="bg-slate-100 text-left text-xs uppercase tracking-wide">
-        <tr><th class="px-2 py-1">Port</th><th class="px-2 py-1">State</th><th class="px-2 py-1">Service</th></tr>
+        <tr><th class="px-2 py-1">Port</th><th class="px-2 py-1">State</th><th class="px-2 py-1">Service</th><th class="px-2 py-1">Notes</th></tr>
       </thead>
       <tbody>${rows}</tbody>
     </table>`;
@@ -443,16 +470,22 @@ function renderFfufFindings(findings, containerEl) {
   }
   const rows = findings.map(f => {
     const d = f.data;
-    return `<tr class="border-t">
+    const cls = window.classifyFfufFinding ? window.classifyFfufFinding(f) : null;
+    const rowClass = cls ? severityRowClass(cls.severity) : "border-t";
+    const reasonCell = cls
+      ? `<td class="px-2 py-1 text-xs ${severityTextClass(cls.severity)}"><span class="font-semibold uppercase mr-1">${escapeHtml(cls.severity)}</span>${escapeHtml(cls.reason)}</td>`
+      : `<td class="px-2 py-1 text-xs text-slate-400">—</td>`;
+    return `<tr class="${rowClass}">
       <td class="px-2 py-1 font-mono text-xs break-all">${escapeHtml(d.url ?? d.path ?? "?")}</td>
       <td class="px-2 py-1">${escapeHtml(d.status ?? "—")}</td>
       <td class="px-2 py-1 text-xs">${escapeHtml(d.length ?? "—")}</td>
+      ${reasonCell}
     </tr>`;
   }).join("");
   containerEl.innerHTML = `
     <table class="w-full text-sm bg-white border rounded">
       <thead class="bg-slate-100 text-left text-xs uppercase tracking-wide">
-        <tr><th class="px-2 py-1">URL/Path</th><th class="px-2 py-1">Status</th><th class="px-2 py-1">Length</th></tr>
+        <tr><th class="px-2 py-1">URL/Path</th><th class="px-2 py-1">Status</th><th class="px-2 py-1">Length</th><th class="px-2 py-1">Notes</th></tr>
       </thead>
       <tbody>${rows}</tbody>
     </table>`;
