@@ -90,7 +90,10 @@ async function loadEngagements() {
   const rows = await r.json();
   const ul = $("#eng-list");
   ul.innerHTML = rows.length === 0
-    ? '<li class="p-3 text-slate-500 text-sm">No engagements yet.</li>'
+    ? `<li class="p-4 text-sm">
+         <div class="font-medium mb-1">No engagements yet.</div>
+         <div class="text-slate-500">Type a name above (e.g. <code>lab-1</code> or <code>HTB-Lame</code>) and tap <em>+ New</em>. Every scan, host, and finding gets filed under whichever engagement is active in the header.</div>
+       </li>`
     : rows.map(e => `<li class="p-3 flex justify-between items-center">
         <span>${escapeHtml(e.name)}</span>
         <span class="text-xs text-slate-500">${new Date(e.created_at).toLocaleString()}</span>
@@ -436,7 +439,7 @@ function severityTextClass(sev) {
 // Render nmap open_port findings as a table inside `containerEl`.
 function renderNmapFindings(findings, containerEl) {
   if (!findings.length) {
-    containerEl.innerHTML = '<div class="text-sm text-slate-500">No open ports found.</div>';
+    containerEl.innerHTML = '<div class="text-sm text-slate-500">No open ports found. Either the host has nothing exposed, a firewall is dropping packets, or the scan didn\'t reach the target. Try -Pn-equivalent timing (already on) or check ping first.</div>';
     return;
   }
   // Resolve target host: use the table's data-target attribute set by the form on submit.
@@ -496,7 +499,7 @@ function handleNextStepClick(targetTab, prefill) {
 // Render ffuf http_endpoint findings as a hit list inside `containerEl`.
 function renderFfufFindings(findings, containerEl) {
   if (!findings.length) {
-    containerEl.innerHTML = '<div class="text-sm text-slate-500">No paths matched.</div>';
+    containerEl.innerHTML = '<div class="text-sm text-slate-500">No paths matched. Either the wordlist is too small, the target rate-limits, or the URL is wrong (check the FUZZ placeholder is in there).</div>';
     return;
   }
   const rows = findings.map(f => {
@@ -525,7 +528,7 @@ function renderFfufFindings(findings, containerEl) {
 // Render msfvenom payload_binary finding as an info card with a download link.
 function renderMsfvenomFindings(findings, containerEl) {
   if (!findings.length) {
-    containerEl.innerHTML = '<div class="text-sm text-slate-500">No payload generated.</div>';
+    containerEl.innerHTML = '<div class="text-sm text-slate-500">No payload generated. Check the raw msfvenom stdout below — common errors: format/payload mismatch (e.g. linux/x64/... with format=exe) or invalid LHOST.</div>';
     return;
   }
   const f = findings.find(x => x.kind === "payload_binary");
@@ -565,7 +568,10 @@ async function loadLoot() {
   }
   const rows = await r.json();
   ul.innerHTML = rows.length === 0
-    ? '<li class="p-3 text-slate-500 text-sm">No loot yet.</li>'
+    ? `<li class="p-4 text-sm">
+         <div class="font-medium mb-1">No loot recorded yet.</div>
+         <div class="text-slate-500">Add credentials, hashes, tokens, files, or notes you've gathered during this engagement. Pick a kind, give it a label, paste the data as JSON, then tap Save.</div>
+       </li>`
     : rows.map(l => `<li class="p-3 flex justify-between items-start gap-3">
         <div>
           <div class="text-sm"><span class="font-mono bg-slate-200 px-1 rounded">${escapeHtml(l.kind)}</span> ${escapeHtml(l.label || "")}</div>
@@ -627,7 +633,10 @@ async function loadShots() {
   }
   const rows = await r.json();
   gallery.innerHTML = rows.length === 0
-    ? '<div class="text-slate-500 text-sm col-span-full">No screenshots yet.</div>'
+    ? `<div class="p-4 text-sm col-span-full">
+         <div class="font-medium mb-1">No screenshots yet.</div>
+         <div class="text-slate-500">Upload images of login pages, error messages, leaked dashboards — anything visual worth keeping with this engagement. PNG, JPEG, or WebP, up to 10 MB each.</div>
+       </div>`
     : rows.map(s => `<figure class="bg-white border rounded p-1">
         <a href="/api/engagements/${eid}/screenshots/${s.id}/raw" target="_blank" rel="noopener">
           <img src="/api/engagements/${eid}/screenshots/${s.id}/raw" alt="${escapeHtml(s.caption || "screenshot")}" class="w-full h-32 object-cover rounded">
