@@ -547,3 +547,49 @@ $('[data-tab="loot"]').addEventListener("click", loadLoot);
 $("#active-engagement").addEventListener("change", () => {
   if (!$('[data-pane="loot"]').classList.contains("hidden")) loadLoot();
 });
+
+// --- screenshots ---------------------------------------------------------
+async function loadShots() {
+  const eid = activeEngagementId();
+  const gallery = $("#shot-gallery");
+  if (eid === null) {
+    gallery.innerHTML = '<div class="text-slate-500 text-sm col-span-full">No engagements yet — create one first.</div>';
+    return;
+  }
+  const r = await fetch(`/api/engagements/${eid}/screenshots`);
+  if (!r.ok) {
+    gallery.innerHTML = `<div class="text-red-600 text-sm col-span-full">Failed to load screenshots: ${escapeHtml(await formatApiError(r))}</div>`;
+    return;
+  }
+  const rows = await r.json();
+  gallery.innerHTML = rows.length === 0
+    ? '<div class="text-slate-500 text-sm col-span-full">No screenshots yet.</div>'
+    : rows.map(s => `<figure class="bg-white border rounded p-1">
+        <a href="/api/engagements/${eid}/screenshots/${s.id}/raw" target="_blank" rel="noopener">
+          <img src="/api/engagements/${eid}/screenshots/${s.id}/raw" alt="${escapeHtml(s.caption || "screenshot")}" class="w-full h-32 object-cover rounded">
+        </a>
+        <figcaption class="text-xs p-1 truncate" title="${escapeHtml(s.caption || "")}">${escapeHtml(s.caption || "(no caption)")}</figcaption>
+      </figure>`).join("");
+}
+
+$("#shot-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const eid = requireEngagement();
+  if (eid === null) return;
+  const f = ev.target;
+  if (!f.file.files[0]) { alert("Pick an image first."); return; }
+  const fd = new FormData();
+  fd.append("file", f.file.files[0]);
+  if (f.caption.value) fd.append("caption", f.caption.value);
+  const r = await fetch(`/api/engagements/${eid}/screenshots`, {method: "POST", body: fd});
+  if (!r.ok) { alert("Upload failed: " + await formatApiError(r)); return; }
+  f.reset();
+  loadShots();
+});
+
+// Refresh gallery whenever the tab is shown.
+$('[data-tab="shots"]').addEventListener("click", loadShots);
+// Refresh when the active engagement changes too.
+$("#active-engagement").addEventListener("change", () => {
+  if (!$('[data-pane="shots"]').classList.contains("hidden")) loadShots();
+});

@@ -97,3 +97,12 @@ class LootOut(BaseModel):
     data: Optional[dict]
     file_path: Optional[str]
     created_at: datetime
+
+
+class ScreenshotOut(BaseModel):
+    id: int
+    engagement_id: int
+    host_id: Optional[int]
+    file_path: str
+    caption: Optional[str]
+    created_at: datetime
