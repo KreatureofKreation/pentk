@@ -595,7 +595,64 @@ For reference only; full install steps belong in implementation plan + README.
 
 ---
 
-## 8. Acceptance Checklist (for implementation completion)
+## 8. Implementation Phasing (Plans 1–5)
+
+The v1 scope is too large for a single implementation plan. It is split into five sequential plans, each of which produces working, testable software on its own. The order is chosen so that:
+
+- A complete end-to-end workflow loop (scan → see results → record findings) exists at the end of Plan 1, not Plan 5.
+- Notes/loot capture is available throughout, not bolted on at the end.
+- The knowledge/glossary framework lands early (empty shells in Plan 1), so each subsequent tool plugs into existing UX patterns rather than retrofitting.
+- Beginner-mode polish is a final pass once all tools exist, so polish work is done once instead of repeatedly.
+- Real pen-test workflow order is respected (passive recon before active scans, listener exists before payload generators).
+
+### Plan 1 — Foundation + nmap + Loot + Knowledge Framework
+- Project scaffolding, config loader, validators, models (incl. loot/screenshot tables).
+- ProxyConfig + redaction, egress logic, egress pre-flight check.
+- nmap wrapper (build + parse) wired end-to-end.
+- FastAPI: health, egress, engagements, hosts, scans (REST + WS).
+- Loot CRUD endpoints + UI tab. Screenshot upload endpoint.
+- Knowledge panel framework: markdown files in `pentk_web/knowledge/`, sidebar render component, glossary endpoint (skeleton, content fills in Plan 4).
+- CLI (`pentk init`, `pentk serve`).
+- Single-page web GUI: Dashboard, Engagements, Hosts, Run-nmap, Loot, Screenshots tabs.
+
+End state: scan a lab box with nmap from phone, see live output, record creds and screenshots, all via Privado SOCKS5.
+
+### Plan 2 — Web Enumeration Suite
+Order within plan mirrors real recon flow:
+1. **subfinder** (passive subdomain enum, always direct egress).
+2. **whatweb** (tech fingerprint, Privado-capable via proxychains).
+3. **ffuf** (path/file fuzz, native `-x` flag).
+4. **gobuster** (`dir`/`vhost`/`dns` modes; `dns` forced to direct, others Privado-capable via `--proxy`).
+
+Each tool gets its own form page. Findings flow into the same `finding` table. Knowledge markdown files for each tool added.
+
+### Plan 3 — Exploitation Helpers
+Order within plan: listener first, then payload generators (so user can catch what they generate).
+1. **Reverse-shell one-liner generator** (pure Python, no subprocess).
+2. **ncat-based listener manager** (start/stop/list, dedicated WebSocket, xterm.js client).
+3. **msfvenom wrapper** (binary payload builder, output saved without exec bit, lhost validated to RFC1918/CGNAT/loopback).
+
+### Plan 4 — Beginner Mode Polish + Content
+With every tool now in place, polish lands once:
+- Fill knowledge markdown content for every tool page.
+- Glossary content (A–Z terms used in the UI).
+- Per-result explainers keyed by `(service_name, port)` for nmap findings; `(status_code)` for ffuf; etc.
+- "Next step" suggestions wired (nmap finds port 80 → button "Run web enum on this", etc.).
+- Beginner Mode toggle behaviors (extra confirmations on loud/leaky ops, longer explainers, "why this default?" hints next to pre-filled values).
+- Empty-state teaching copy on every page.
+
+### Plan 5 — v2 Stretch (optional)
+- Vuln scanning wrappers (nuclei, nikto).
+- Online cred attacks (hydra) and offline hash cracking (hashcat) wrappers.
+- Egress chaining (Privado → Tor; Privado → second SOCKS).
+- AI assistant integration (explain-result, suggest-next via Anthropic SDK).
+- Multi-region Privado endpoint dropdown.
+
+Each plan must produce a passing test suite + a working manual-test scenario before declaring it done. Plan N+1 should not begin until Plan N's manual test is signed off.
+
+---
+
+## 9. Acceptance Checklist (for implementation completion)
 
 - [ ] All v1 tool wrappers implemented and unit-tested.
 - [ ] Egress check endpoint shows direct vs Privado IP correctly.

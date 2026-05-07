@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Build a walking skeleton of pentk that can run an nmap scan against a lab target via the browser, with egress routed through PrivadoVPN SOCKS5 (or direct), and live output streamed to a phone over Tailscale.
+**Goal:** Build a walking skeleton of pentk that can (a) run an nmap scan against a lab target via the browser, (b) record loot (creds, hashes, files) and screenshots tied to the scan, and (c) display a knowledge sidebar + glossary skeleton ready for content fill in Plan 4. Egress routes through PrivadoVPN SOCKS5 (or direct), live output streams to phone over Tailscale.
 
-**Architecture:** Three Python packages (`pentk_core` pure logic, `pentk_runner` subprocess + tool wrappers, `pentk_api` FastAPI HTTP/WS) plus a single static HTML page served by FastAPI. SQLite (WAL) for state. One tool wrapper (nmap) wired end-to-end to prove the design before adding the rest.
+**Architecture:** Three Python packages (`pentk_core` pure logic, `pentk_runner` subprocess + tool wrappers, `pentk_api` FastAPI HTTP/WS) plus a single static HTML page served by FastAPI. SQLite (WAL) for state. One tool wrapper (nmap) wired end-to-end to prove the design before adding the rest. Loot / screenshot / knowledge surfaces shipped as empty-but-functional shells so Plans 2–4 plug in instead of retrofitting.
 
 **Tech Stack:** Python 3.11+, FastAPI, uvicorn[standard], SQLAlchemy 2.0 (sync session, async-ready), Pydantic 2, pytest, lxml, httpx (for egress check), HTML + HTMX + Tailwind CDN, nmap, proxychains4. Targets WSL2 Ubuntu 24.04 inside Windows 11.
 
@@ -50,7 +50,7 @@ If any are missing, install before proceeding.
 │   │   ├── config.py                       # TOML + env loader
 │   │   ├── validators.py                   # input whitelist regexes / IP class checks
 │   │   ├── db.py                           # SQLAlchemy engine + session factory
-│   │   ├── models.py                       # ORM models (engagement, host, service, scan, scan_output, finding)
+│   │   ├── models.py                       # ORM models (engagement, host, service, scan, scan_output, finding, loot, screenshot)
 │   │   └── proxy.py                        # ProxyConfig dataclass + cred redaction
 │   ├── pentk_runner/
 │   │   ├── __init__.py
@@ -72,12 +72,20 @@ If any are missing, install before proceeding.
 │   │       ├── egress.py
 │   │       ├── engagements.py
 │   │       ├── hosts.py
-│   │       └── scans.py                    # REST + WebSocket
+│   │       ├── scans.py                    # REST + WebSocket
+│   │       ├── loot.py                     # loot CRUD
+│   │       ├── screenshots.py              # screenshot upload + list
+│   │       └── knowledge.py                # markdown render + glossary
 │   ├── pentk_web/
 │   │   ├── __init__.py
 │   │   ├── static/
 │   │   │   ├── index.html                  # single-page UI for v1
 │   │   │   └── app.js                      # vanilla JS for HTMX + WS client
+│   │   └── knowledge/                      # markdown content (skeleton, content fills Plan 4)
+│   │       ├── nmap.md                     # nmap explainer (placeholder content for Plan 1)
+│   │       ├── glossary.md                 # A-Z term dictionary (skeleton, fills Plan 4)
+│   │       └── services/                   # per-service explainers keyed by port
+│   │           └── README.md               # placeholder; services/<port>.md added in Plan 4
 │   └── pentk_cli/
 │       ├── __init__.py
 │       └── main.py                         # `pentk init` and `pentk serve`
@@ -97,7 +105,10 @@ If any are missing, install before proceeding.
         ├── test_egress_endpoint.py
         ├── test_engagements.py
         ├── test_hosts.py
-        └── test_scans.py
+        ├── test_scans.py
+        ├── test_loot.py
+        ├── test_screenshots.py
+        └── test_knowledge.py
 ```
 
 Each file has one responsibility; no file should exceed ~250 lines by end of Plan 1.
@@ -3599,7 +3610,1017 @@ git commit -m "feat(cli): add `pentk init` and `pentk serve` commands"
 
 ---
 
-## Task 19: Manual Test Doc
+## Task 19: Loot + Screenshot Models
+
+Extend `pentk_core/models.py` with `Loot` and `Screenshot` tables. The schema mirrors what spec Section 3 calls for. JSON `data_json` field on `Loot` keeps it flexible (cred / hash / token / file / note).
+
+**Files:**
+- Modify: `src/pentk_core/models.py`
+- Modify: `tests/test_models.py`
+
+- [ ] **Step 1: Append failing tests for new models**
+
+Append to `tests/test_models.py`:
+
+```python
+import json
+
+from pentk_core.models import Loot, Screenshot
+
+
+def test_create_loot_cred(db_session):
+    e = Engagement(name="e1")
+    db_session.add(e)
+    db_session.commit()
+    payload = {"username": "admin", "password": "P@ss!", "service": "ssh"}
+    db_session.add(Loot(
+        engagement_id=e.id, kind="cred", label="ssh-admin",
+        data_json=json.dumps(payload),
+    ))
+    db_session.commit()
+    row = db_session.scalars(select(Loot)).one()
+    assert row.kind == "cred"
+    assert json.loads(row.data_json)["username"] == "admin"
+
+
+def test_loot_cascade_on_engagement_delete(db_session):
+    e = Engagement(name="e1")
+    db_session.add(e)
+    db_session.commit()
+    db_session.add(Loot(engagement_id=e.id, kind="note", data_json='{"text":"hi"}'))
+    db_session.commit()
+    db_session.delete(e)
+    db_session.commit()
+    assert db_session.scalars(select(Loot)).all() == []
+
+
+def test_screenshot_create(db_session):
+    e = Engagement(name="e1")
+    db_session.add(e)
+    db_session.commit()
+    db_session.add(Screenshot(
+        engagement_id=e.id,
+        file_path=f"screenshots/e1/abc.png",
+        caption="login page",
+    ))
+    db_session.commit()
+    row = db_session.scalars(select(Screenshot)).one()
+    assert row.file_path.endswith("abc.png")
+    assert row.caption == "login page"
+
+
+def test_screenshot_cascade_on_engagement_delete(db_session):
+    e = Engagement(name="e1")
+    db_session.add(e)
+    db_session.commit()
+    db_session.add(Screenshot(engagement_id=e.id, file_path="screenshots/e1/x.png"))
+    db_session.commit()
+    db_session.delete(e)
+    db_session.commit()
+    assert db_session.scalars(select(Screenshot)).all() == []
+```
+
+- [ ] **Step 2: Run, verify failure**
+
+```bash
+pytest tests/test_models.py -v
+```
+
+Expected: 4 new failures (existing 7 still pass).
+
+- [ ] **Step 3: Add `Loot` and `Screenshot` to `src/pentk_core/models.py`**
+
+Append to `src/pentk_core/models.py`:
+
+```python
+class Loot(Base):
+    __tablename__ = "loot"
+    __table_args__ = (
+        CheckConstraint("kind IN ('cred','hash','token','file','note')", name="ck_loot_kind"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    engagement_id: Mapped[int] = mapped_column(ForeignKey("engagement.id", ondelete="CASCADE"), nullable=False)
+    host_id: Mapped[Optional[int]] = mapped_column(ForeignKey("host.id"), nullable=True)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    label: Mapped[Optional[str]] = mapped_column(String(255))
+    data_json: Mapped[Optional[str]] = mapped_column(Text)
+    file_path: Mapped[Optional[str]] = mapped_column(String(1024))   # relative to ~/.pentk/loot/
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class Screenshot(Base):
+    __tablename__ = "screenshot"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    engagement_id: Mapped[int] = mapped_column(ForeignKey("engagement.id", ondelete="CASCADE"), nullable=False)
+    host_id: Mapped[Optional[int]] = mapped_column(ForeignKey("host.id"), nullable=True)
+    file_path: Mapped[str] = mapped_column(String(1024), nullable=False)   # relative to ~/.pentk/screenshots/
+    caption: Mapped[Optional[str]] = mapped_column(String(1024))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+```
+
+- [ ] **Step 4: Run, verify pass**
+
+```bash
+pytest tests/test_models.py -v
+```
+
+Expected: 11 passed (7 original + 4 new).
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add src/pentk_core/models.py tests/test_models.py
+git commit -m "feat(core): add Loot and Screenshot ORM models"
+```
+
+---
+
+## Task 20: Loot CRUD Endpoints + UI Tab
+
+REST endpoints to create/list/delete loot scoped to an engagement. Loot is the "engagement journal" surface — plain CRUD, no business logic.
+
+**Files:**
+- Create: `src/pentk_api/routers/loot.py`
+- Modify: `src/pentk_api/main.py`
+- Modify: `src/pentk_api/schemas.py`
+- Create: `tests/api/test_loot.py`
+- Modify: `src/pentk_web/static/index.html`
+- Modify: `src/pentk_web/static/app.js`
+
+- [ ] **Step 1: Add schemas**
+
+Append to `src/pentk_api/schemas.py`:
+
+```python
+class LootIn(BaseModel):
+    host_id: Optional[int] = None
+    kind: Literal["cred", "hash", "token", "file", "note"]
+    label: Optional[str] = None
+    data: Optional[dict] = None       # serialized to data_json server-side
+
+
+class LootOut(BaseModel):
+    id: int
+    engagement_id: int
+    host_id: Optional[int]
+    kind: str
+    label: Optional[str]
+    data: Optional[dict]
+    file_path: Optional[str]
+    created_at: datetime
+```
+
+- [ ] **Step 2: Write failing test**
+
+`tests/api/test_loot.py`:
+
+```python
+from fastapi.testclient import TestClient
+
+from pentk_api.main import create_app
+
+
+def _engagement(client) -> int:
+    return client.post("/api/engagements", json={"name": "e1"}).json()["id"]
+
+
+def test_add_and_list_loot(tmp_home):
+    client = TestClient(create_app())
+    eid = _engagement(client)
+    r = client.post(f"/api/engagements/{eid}/loot", json={
+        "kind": "cred",
+        "label": "ssh-admin",
+        "data": {"username": "admin", "password": "P@ss!", "service": "ssh"},
+    })
+    assert r.status_code == 201, r.text
+    lid = r.json()["id"]
+    assert r.json()["data"]["username"] == "admin"
+
+    r = client.get(f"/api/engagements/{eid}/loot")
+    assert r.status_code == 200
+    rows = r.json()
+    assert len(rows) == 1
+    assert rows[0]["kind"] == "cred"
+
+
+def test_invalid_kind_rejected(tmp_home):
+    client = TestClient(create_app())
+    eid = _engagement(client)
+    r = client.post(f"/api/engagements/{eid}/loot", json={"kind": "bogus"})
+    assert r.status_code == 422
+
+
+def test_loot_engagement_404(tmp_home):
+    client = TestClient(create_app())
+    r = client.post("/api/engagements/999/loot", json={"kind": "note", "data": {"text": "x"}})
+    assert r.status_code == 404
+
+
+def test_delete_loot(tmp_home):
+    client = TestClient(create_app())
+    eid = _engagement(client)
+    r = client.post(f"/api/engagements/{eid}/loot", json={"kind": "note", "data": {"text": "x"}})
+    lid = r.json()["id"]
+    r = client.delete(f"/api/engagements/{eid}/loot/{lid}")
+    assert r.status_code == 204
+    r = client.get(f"/api/engagements/{eid}/loot")
+    assert r.json() == []
+```
+
+- [ ] **Step 3: Run, verify failure**
+
+```bash
+pytest tests/api/test_loot.py -v
+```
+
+Expected: ImportError on `pentk_api.routers.loot`.
+
+- [ ] **Step 4: Implement `src/pentk_api/routers/loot.py`**
+
+```python
+import json
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from pentk_api.deps import get_session
+from pentk_api.schemas import LootIn, LootOut
+from pentk_core.models import Engagement, Loot
+
+router = APIRouter()
+
+
+def _to_out(l: Loot) -> LootOut:
+    return LootOut(
+        id=l.id, engagement_id=l.engagement_id, host_id=l.host_id,
+        kind=l.kind, label=l.label,
+        data=json.loads(l.data_json) if l.data_json else None,
+        file_path=l.file_path, created_at=l.created_at,
+    )
+
+
+@router.post("/engagements/{eid}/loot", response_model=LootOut, status_code=status.HTTP_201_CREATED)
+def create_loot(eid: int, body: LootIn, session: Session = Depends(get_session)) -> LootOut:
+    if session.get(Engagement, eid) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"engagement {eid} not found")
+    l = Loot(
+        engagement_id=eid,
+        host_id=body.host_id,
+        kind=body.kind,
+        label=body.label,
+        data_json=json.dumps(body.data) if body.data is not None else None,
+    )
+    session.add(l)
+    session.commit()
+    session.refresh(l)
+    return _to_out(l)
+
+
+@router.get("/engagements/{eid}/loot", response_model=list[LootOut])
+def list_loot(eid: int, session: Session = Depends(get_session)) -> list[LootOut]:
+    if session.get(Engagement, eid) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"engagement {eid} not found")
+    rows = session.scalars(
+        select(Loot).where(Loot.engagement_id == eid).order_by(Loot.created_at.desc())
+    ).all()
+    return [_to_out(l) for l in rows]
+
+
+@router.delete("/engagements/{eid}/loot/{lid}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_loot(eid: int, lid: int, session: Session = Depends(get_session)) -> Response:
+    l = session.get(Loot, lid)
+    if l is None or l.engagement_id != eid:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "loot not found")
+    session.delete(l)
+    session.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+```
+
+- [ ] **Step 5: Wire into `src/pentk_api/main.py`**
+
+Update import: `from pentk_api.routers import egress, engagements, health, hosts, loot, scans`
+
+Add: `app.include_router(loot.router, prefix="/api")`
+
+- [ ] **Step 6: Add Loot tab to UI**
+
+In `src/pentk_web/static/index.html`, add a new nav button after the existing tabs:
+
+```html
+    <button data-tab="loot" class="tab-btn px-3 py-1 rounded font-medium">Loot</button>
+```
+
+Add a new `<section>` inside `<main>`:
+
+```html
+    <!-- Loot -->
+    <section data-pane="loot" class="hidden space-y-3">
+      <h2 class="text-xl font-semibold">Loot</h2>
+      <details class="bg-amber-50 border border-amber-200 rounded p-3 text-sm">
+        <summary class="font-medium cursor-pointer">What is loot?</summary>
+        <p class="mt-2">Loot = anything you collect during a test: usernames + passwords, file hashes, tokens, downloaded files, free-form notes. Tied to an engagement so you can find it again later.</p>
+      </details>
+      <form id="loot-form" class="space-y-2 bg-white border rounded p-3">
+        <label class="block text-sm">
+          <span class="font-medium">Engagement</span>
+          <select name="engagement_id" required class="block border rounded px-2 py-1 w-full"></select>
+        </label>
+        <label class="block text-sm">
+          <span class="font-medium">Kind</span>
+          <select name="kind" class="block border rounded px-2 py-1 w-full">
+            <option value="cred">Credential (username + password)</option>
+            <option value="hash">Hash</option>
+            <option value="token">Token / API key</option>
+            <option value="file">Downloaded file (path note)</option>
+            <option value="note">Free note</option>
+          </select>
+        </label>
+        <label class="block text-sm">
+          <span class="font-medium">Label</span>
+          <input name="label" placeholder="e.g. ssh-admin" class="block border rounded px-2 py-1 w-full">
+        </label>
+        <label class="block text-sm">
+          <span class="font-medium">Data (JSON)</span>
+          <textarea name="data" rows="3" placeholder='{"username":"admin","password":"hunter2"}' class="block border rounded px-2 py-1 w-full font-mono text-xs"></textarea>
+        </label>
+        <button class="bg-blue-600 text-white px-3 py-1 rounded">Save loot</button>
+      </form>
+      <ul id="loot-list" class="divide-y bg-white border rounded"></ul>
+    </section>
+```
+
+- [ ] **Step 7: Add JS for loot tab in `src/pentk_web/static/app.js`**
+
+Append to `app.js`:
+
+```javascript
+// --- loot ----------------------------------------------------------------
+async function loadLoot() {
+  // Use first engagement for v1 simplicity.
+  const eng = await fetch("/api/engagements").then(r => r.json());
+  const sel = document.querySelector("#loot-form select[name=engagement_id]");
+  sel.innerHTML = eng.map(e => `<option value="${e.id}">${escapeHtml(e.name)}</option>`).join("");
+  if (eng.length === 0) {
+    document.querySelector("#loot-list").innerHTML =
+      '<li class="p-3 text-slate-500 text-sm">No engagements yet — create one first.</li>';
+    return;
+  }
+  const eid = sel.value || eng[0].id;
+  const rows = await fetch(`/api/engagements/${eid}/loot`).then(r => r.json());
+  const ul = document.querySelector("#loot-list");
+  ul.innerHTML = rows.length === 0
+    ? '<li class="p-3 text-slate-500 text-sm">No loot yet.</li>'
+    : rows.map(l => `<li class="p-3 flex justify-between items-start gap-3">
+        <div>
+          <div class="text-sm"><span class="font-mono bg-slate-200 px-1 rounded">${escapeHtml(l.kind)}</span> ${escapeHtml(l.label || "")}</div>
+          <pre class="text-xs text-slate-600 font-mono whitespace-pre-wrap">${escapeHtml(JSON.stringify(l.data ?? {}, null, 2))}</pre>
+        </div>
+        <button data-loot-del="${l.id}" data-loot-eng="${eid}" class="text-red-600 text-sm">Delete</button>
+      </li>`).join("");
+}
+
+document.querySelector("#loot-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const f = ev.target;
+  let data = null;
+  if (f.data.value.trim()) {
+    try { data = JSON.parse(f.data.value); }
+    catch (e) { alert("Data must be valid JSON: " + e.message); return; }
+  }
+  const eid = parseInt(f.engagement_id.value, 10);
+  const r = await fetch(`/api/engagements/${eid}/loot`, {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({kind: f.kind.value, label: f.label.value || null, data}),
+  });
+  if (!r.ok) { alert("Failed: " + await r.text()); return; }
+  f.reset();
+  loadLoot();
+});
+
+document.querySelector("#loot-list").addEventListener("click", async (ev) => {
+  const btn = ev.target.closest("[data-loot-del]");
+  if (!btn) return;
+  if (!confirm("Delete this loot entry?")) return;
+  const lid = btn.dataset.lootDel, eid = btn.dataset.lootEng;
+  const r = await fetch(`/api/engagements/${eid}/loot/${lid}`, {method: "DELETE"});
+  if (r.ok) loadLoot();
+});
+
+// Refresh loot whenever the tab is shown.
+document.querySelector('[data-tab="loot"]').addEventListener("click", loadLoot);
+```
+
+- [ ] **Step 8: Run, verify pass**
+
+```bash
+pytest tests/api/test_loot.py -v
+```
+
+Expected: 4 passed.
+
+- [ ] **Step 9: Commit**
+
+```bash
+git add src/pentk_api/routers/loot.py src/pentk_api/schemas.py src/pentk_api/main.py \
+        src/pentk_web/static/index.html src/pentk_web/static/app.js \
+        tests/api/test_loot.py
+git commit -m "feat(loot): add loot CRUD endpoints and UI tab"
+```
+
+---
+
+## Task 21: Screenshot Upload + UI Gallery
+
+Multipart upload endpoint that saves files under `~/.pentk/screenshots/<engagement_id>/<uuid>.<ext>`. UI tab shows thumbnails. Plain image only (PNG/JPG/WEBP) — content-type checked, magic-bytes sniffed, non-image rejected.
+
+**Files:**
+- Create: `src/pentk_api/routers/screenshots.py`
+- Modify: `src/pentk_api/main.py`
+- Modify: `src/pentk_api/schemas.py`
+- Create: `tests/api/test_screenshots.py`
+- Modify: `src/pentk_web/static/index.html`
+- Modify: `src/pentk_web/static/app.js`
+
+- [ ] **Step 1: Add schema**
+
+Append to `src/pentk_api/schemas.py`:
+
+```python
+class ScreenshotOut(BaseModel):
+    id: int
+    engagement_id: int
+    host_id: Optional[int]
+    file_path: str
+    caption: Optional[str]
+    created_at: datetime
+```
+
+- [ ] **Step 2: Write failing test**
+
+`tests/api/test_screenshots.py`:
+
+```python
+import io
+import struct
+
+from fastapi.testclient import TestClient
+
+from pentk_api.main import create_app
+
+
+def _png_bytes() -> bytes:
+    """Minimal valid 1x1 PNG."""
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        b"\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89"
+        b"\x00\x00\x00\nIDATx\x9cc\x00\x01\x00\x00\x05\x00\x01\r\n-\xb4"
+        b"\x00\x00\x00\x00IEND\xaeB`\x82"
+    )
+
+
+def _engagement(client) -> int:
+    return client.post("/api/engagements", json={"name": "e1"}).json()["id"]
+
+
+def test_upload_and_list_screenshot(tmp_home):
+    client = TestClient(create_app())
+    eid = _engagement(client)
+    r = client.post(
+        f"/api/engagements/{eid}/screenshots",
+        files={"file": ("login.png", _png_bytes(), "image/png")},
+        data={"caption": "login page"},
+    )
+    assert r.status_code == 201, r.text
+    body = r.json()
+    assert body["caption"] == "login page"
+    assert body["file_path"].endswith(".png")
+
+    r = client.get(f"/api/engagements/{eid}/screenshots")
+    assert r.status_code == 200
+    assert len(r.json()) == 1
+
+
+def test_reject_non_image(tmp_home):
+    client = TestClient(create_app())
+    eid = _engagement(client)
+    r = client.post(
+        f"/api/engagements/{eid}/screenshots",
+        files={"file": ("evil.exe", b"MZ\x90\x00rest of pe", "image/png")},
+        data={"caption": "fake"},
+    )
+    assert r.status_code == 400
+
+
+def test_reject_oversize(tmp_home):
+    client = TestClient(create_app())
+    eid = _engagement(client)
+    big = _png_bytes() + b"\x00" * (15 * 1024 * 1024)
+    r = client.post(
+        f"/api/engagements/{eid}/screenshots",
+        files={"file": ("big.png", big, "image/png")},
+    )
+    assert r.status_code == 413
+```
+
+- [ ] **Step 3: Run, verify failure**
+
+```bash
+pytest tests/api/test_screenshots.py -v
+```
+
+Expected: ImportError on `pentk_api.routers.screenshots`.
+
+- [ ] **Step 4: Implement `src/pentk_api/routers/screenshots.py`**
+
+```python
+import uuid
+from pathlib import Path
+from typing import Optional
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from pentk_api.deps import get_config, get_session
+from pentk_api.schemas import ScreenshotOut
+from pentk_core.config import Config
+from pentk_core.models import Engagement, Screenshot
+
+router = APIRouter()
+
+MAX_BYTES = 10 * 1024 * 1024
+MAGIC = {
+    b"\x89PNG\r\n\x1a\n": ".png",
+    b"\xff\xd8\xff": ".jpg",
+    b"RIFF": ".webp",   # weak; refined below
+}
+
+
+def _sniff(data: bytes) -> Optional[str]:
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return ".png"
+    if data.startswith(b"\xff\xd8\xff"):
+        return ".jpg"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return ".webp"
+    return None
+
+
+def _to_out(s: Screenshot) -> ScreenshotOut:
+    return ScreenshotOut(
+        id=s.id, engagement_id=s.engagement_id, host_id=s.host_id,
+        file_path=s.file_path, caption=s.caption, created_at=s.created_at,
+    )
+
+
+@router.post(
+    "/engagements/{eid}/screenshots",
+    response_model=ScreenshotOut,
+    status_code=status.HTTP_201_CREATED,
+)
+async def upload_screenshot(
+    eid: int,
+    file: UploadFile = File(...),
+    caption: Optional[str] = Form(None),
+    host_id: Optional[int] = Form(None),
+    session: Session = Depends(get_session),
+    cfg: Config = Depends(get_config),
+) -> ScreenshotOut:
+    if session.get(Engagement, eid) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "engagement not found")
+
+    data = await file.read(MAX_BYTES + 1)
+    if len(data) > MAX_BYTES:
+        raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "file too large (max 10MB)")
+    ext = _sniff(data)
+    if ext is None:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "file is not a supported image (PNG/JPG/WEBP)")
+
+    target_dir = cfg.home / "screenshots" / str(eid)
+    target_dir.mkdir(parents=True, exist_ok=True)
+    name = f"{uuid.uuid4().hex}{ext}"
+    target = target_dir / name
+    target.write_bytes(data)
+
+    rel = str(Path("screenshots") / str(eid) / name)
+    s = Screenshot(engagement_id=eid, host_id=host_id, file_path=rel, caption=caption)
+    session.add(s)
+    session.commit()
+    session.refresh(s)
+    return _to_out(s)
+
+
+@router.get("/engagements/{eid}/screenshots", response_model=list[ScreenshotOut])
+def list_screenshots(eid: int, session: Session = Depends(get_session)) -> list[ScreenshotOut]:
+    if session.get(Engagement, eid) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "engagement not found")
+    rows = session.scalars(
+        select(Screenshot).where(Screenshot.engagement_id == eid).order_by(Screenshot.created_at.desc())
+    ).all()
+    return [_to_out(s) for s in rows]
+
+
+@router.get("/engagements/{eid}/screenshots/{sid}/raw")
+def get_screenshot_raw(eid: int, sid: int, session: Session = Depends(get_session), cfg: Config = Depends(get_config)):
+    from fastapi.responses import FileResponse
+
+    s = session.get(Screenshot, sid)
+    if s is None or s.engagement_id != eid:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "screenshot not found")
+    full = (cfg.home / s.file_path).resolve()
+    if not str(full).startswith(str(cfg.home.resolve())):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "path escape")
+    if not full.exists():
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "file missing")
+    return FileResponse(str(full))
+```
+
+- [ ] **Step 5: Wire into `src/pentk_api/main.py`**
+
+Update import: `from pentk_api.routers import egress, engagements, health, hosts, loot, scans, screenshots`
+
+Add: `app.include_router(screenshots.router, prefix="/api")`
+
+- [ ] **Step 6: Add Screenshots tab to UI**
+
+In `src/pentk_web/static/index.html`, add nav button:
+
+```html
+    <button data-tab="shots" class="tab-btn px-3 py-1 rounded font-medium">Screenshots</button>
+```
+
+Add section:
+
+```html
+    <!-- Screenshots -->
+    <section data-pane="shots" class="hidden space-y-3">
+      <h2 class="text-xl font-semibold">Screenshots</h2>
+      <details class="bg-amber-50 border border-amber-200 rounded p-3 text-sm">
+        <summary class="font-medium cursor-pointer">What goes here?</summary>
+        <p class="mt-2">Snap things you find — login pages, error messages, leaked info — and attach them to the engagement. PNG/JPG/WEBP under 10 MB.</p>
+      </details>
+      <form id="shot-form" class="space-y-2 bg-white border rounded p-3">
+        <label class="block text-sm">
+          <span class="font-medium">Engagement</span>
+          <select name="engagement_id" required class="block border rounded px-2 py-1 w-full"></select>
+        </label>
+        <label class="block text-sm">
+          <span class="font-medium">Image</span>
+          <input type="file" name="file" accept="image/png,image/jpeg,image/webp" required class="block w-full">
+        </label>
+        <label class="block text-sm">
+          <span class="font-medium">Caption</span>
+          <input name="caption" class="block border rounded px-2 py-1 w-full">
+        </label>
+        <button class="bg-blue-600 text-white px-3 py-1 rounded">Upload</button>
+      </form>
+      <div id="shot-gallery" class="grid grid-cols-2 sm:grid-cols-3 gap-2"></div>
+    </section>
+```
+
+- [ ] **Step 7: Add JS for screenshots tab in `src/pentk_web/static/app.js`**
+
+Append to `app.js`:
+
+```javascript
+// --- screenshots ---------------------------------------------------------
+async function loadShots() {
+  const eng = await fetch("/api/engagements").then(r => r.json());
+  const sel = document.querySelector("#shot-form select[name=engagement_id]");
+  sel.innerHTML = eng.map(e => `<option value="${e.id}">${escapeHtml(e.name)}</option>`).join("");
+  const gallery = document.querySelector("#shot-gallery");
+  if (eng.length === 0) {
+    gallery.innerHTML = '<div class="text-slate-500 text-sm">No engagements yet.</div>';
+    return;
+  }
+  const eid = sel.value || eng[0].id;
+  const rows = await fetch(`/api/engagements/${eid}/screenshots`).then(r => r.json());
+  gallery.innerHTML = rows.length === 0
+    ? '<div class="text-slate-500 text-sm col-span-full">No screenshots yet.</div>'
+    : rows.map(s => `<figure class="bg-white border rounded p-1">
+        <img src="/api/engagements/${eid}/screenshots/${s.id}/raw" alt="${escapeHtml(s.caption || "")}" class="w-full h-32 object-cover rounded">
+        <figcaption class="text-xs p-1 truncate">${escapeHtml(s.caption || "")}</figcaption>
+      </figure>`).join("");
+}
+
+document.querySelector("#shot-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const f = ev.target;
+  const eid = parseInt(f.engagement_id.value, 10);
+  const fd = new FormData();
+  fd.append("file", f.file.files[0]);
+  if (f.caption.value) fd.append("caption", f.caption.value);
+  const r = await fetch(`/api/engagements/${eid}/screenshots`, {method: "POST", body: fd});
+  if (!r.ok) { alert("Upload failed: " + await r.text()); return; }
+  f.reset();
+  loadShots();
+});
+
+document.querySelector('[data-tab="shots"]').addEventListener("click", loadShots);
+```
+
+- [ ] **Step 8: Run, verify pass**
+
+```bash
+pytest tests/api/test_screenshots.py -v
+```
+
+Expected: 3 passed.
+
+- [ ] **Step 9: Commit**
+
+```bash
+git add src/pentk_api/routers/screenshots.py src/pentk_api/schemas.py src/pentk_api/main.py \
+        src/pentk_web/static/index.html src/pentk_web/static/app.js \
+        tests/api/test_screenshots.py
+git commit -m "feat(screenshots): add image upload endpoint with magic-byte sniff and gallery"
+```
+
+---
+
+## Task 22: Knowledge Framework + Glossary Skeleton
+
+Markdown files under `pentk_web/knowledge/` rendered server-side via `markdown` library to safe HTML. Endpoints expose them by key. Frontend has a "Learn" sidebar drawer that loads relevant content per page (only nmap content in v1; Plan 4 fills the rest).
+
+**Files:**
+- Create: `src/pentk_api/routers/knowledge.py`
+- Modify: `src/pentk_api/main.py`
+- Modify: `src/pentk_api/schemas.py`
+- Modify: `pyproject.toml` (add `markdown>=3.6`, `bleach>=6.1`)
+- Create: `src/pentk_web/knowledge/nmap.md`
+- Create: `src/pentk_web/knowledge/glossary.md`
+- Create: `src/pentk_web/knowledge/services/README.md`
+- Create: `tests/api/test_knowledge.py`
+- Modify: `src/pentk_web/static/index.html`
+- Modify: `src/pentk_web/static/app.js`
+
+- [ ] **Step 1: Add markdown deps**
+
+Edit `pyproject.toml`, in `[project] dependencies` add:
+```
+    "markdown>=3.6",
+    "bleach>=6.1",
+```
+
+Reinstall:
+```bash
+pip install -e ".[dev]"
+```
+
+- [ ] **Step 2: Create knowledge content (skeletons)**
+
+`src/pentk_web/knowledge/nmap.md`:
+
+```markdown
+# nmap
+
+**What it does.** nmap finds which TCP ports on a target accept connections, and tries to identify the program running on each. It is the first tool you run on a new target. Results tell you what to attack next.
+
+**When to use.** Always, on any new host.
+
+**How to read results.**
+
+- `22/tcp open ssh OpenSSH 8.2p1` — port 22 is reachable, running OpenSSH 8.2p1. Try `ssh-audit` next, look up CVEs for that version.
+- `80/tcp open http Apache 2.4.41` — web server is up. Move on to web enum (subfinder → whatweb → ffuf).
+- `closed` / `filtered` ports — not reachable, ignore.
+
+**Quietness tips.**
+
+- Default timing here is `T2` (polite). Slower than default but much harder to spot in logs.
+- TCP-connect scan (`-sT`) only — works through SOCKS proxy. Raw SYN scans don't.
+- When egress = Privado, the toolkit forces `-sT -Pn`.
+```
+
+`src/pentk_web/knowledge/glossary.md`:
+
+```markdown
+# Glossary
+
+Plain-English definitions of terms used in the GUI. Filled out further in Plan 4.
+
+**Egress.** Where your scan traffic appears to come from. "Direct" = your real IP. "Privado" = bounced through PrivadoVPN's SOCKS5 proxy first, so the target sees Privado's IP instead.
+
+**Port.** A numbered slot on a computer where a specific program listens for connections. SSH = port 22, HTTP = 80, HTTPS = 443.
+
+**Service.** The program listening on a port. nmap tries to identify it (e.g. "OpenSSH 8.2p1").
+
+**SOCKS5.** A protocol for forwarding TCP traffic through a proxy. Most pen-test tools support it natively or via `proxychains`.
+
+**RFC1918.** The set of "private" IPv4 ranges that are not routed on the public internet: `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`. Your home LAN uses one of these.
+
+**CGNAT.** "Carrier-grade NAT", `100.64.0.0/10`. Tailscale uses this range for the addresses it gives your devices.
+
+**Tailscale.** A VPN-like mesh that connects all your own devices privately. Lets your phone reach a server at home without exposing the server to the internet.
+
+**Engagement.** A folder for one target box / network / lab session. Hosts, scans, loot, screenshots all hang off an engagement.
+```
+
+`src/pentk_web/knowledge/services/README.md`:
+
+```markdown
+# Service explainers
+
+This directory holds per-service markdown explainers shown next to scan
+findings. Filename is the port number, e.g. `22.md`, `80.md`, `445.md`.
+
+In Plan 1, only `README.md` (this file) lives here. Plan 4 fills out
+the per-port files.
+```
+
+- [ ] **Step 3: Add schema**
+
+Append to `src/pentk_api/schemas.py`:
+
+```python
+class KnowledgeOut(BaseModel):
+    key: str
+    title: str
+    html: str
+```
+
+- [ ] **Step 4: Write failing test**
+
+`tests/api/test_knowledge.py`:
+
+```python
+from fastapi.testclient import TestClient
+
+from pentk_api.main import create_app
+
+
+def test_get_nmap_knowledge(tmp_home):
+    client = TestClient(create_app())
+    r = client.get("/api/knowledge/nmap")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["key"] == "nmap"
+    assert "<h1>nmap</h1>" in body["html"]
+    assert "TCP-connect" in body["html"]
+
+
+def test_get_glossary(tmp_home):
+    client = TestClient(create_app())
+    r = client.get("/api/knowledge/glossary")
+    assert r.status_code == 200
+    body = r.json()
+    assert "Egress" in body["html"]
+
+
+def test_unknown_key_404(tmp_home):
+    client = TestClient(create_app())
+    r = client.get("/api/knowledge/does-not-exist")
+    assert r.status_code == 404
+
+
+def test_path_traversal_rejected(tmp_home):
+    client = TestClient(create_app())
+    r = client.get("/api/knowledge/..%2F..%2Fetc%2Fpasswd")
+    assert r.status_code in {404, 400}
+```
+
+- [ ] **Step 5: Run, verify failure**
+
+```bash
+pytest tests/api/test_knowledge.py -v
+```
+
+Expected: ImportError on `pentk_api.routers.knowledge`.
+
+- [ ] **Step 6: Implement `src/pentk_api/routers/knowledge.py`**
+
+```python
+import re
+from pathlib import Path
+
+import bleach
+import markdown as md
+from fastapi import APIRouter, HTTPException, status
+
+from pentk_api.schemas import KnowledgeOut
+
+router = APIRouter()
+
+KNOWLEDGE_DIR = Path(__file__).resolve().parent.parent.parent / "pentk_web" / "knowledge"
+KEY_RE = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
+ALLOWED_TAGS = [
+    "h1", "h2", "h3", "h4", "p", "ul", "ol", "li", "strong", "em",
+    "code", "pre", "blockquote", "a", "br", "hr",
+]
+ALLOWED_ATTRS = {"a": ["href", "title"]}
+
+
+def _render(text: str) -> str:
+    raw_html = md.markdown(text, extensions=["fenced_code", "tables"])
+    return bleach.clean(raw_html, tags=ALLOWED_TAGS, attributes=ALLOWED_ATTRS, strip=True)
+
+
+def _title_from_md(text: str, default: str) -> str:
+    for line in text.splitlines():
+        s = line.strip()
+        if s.startswith("# "):
+            return s[2:].strip()
+    return default
+
+
+@router.get("/knowledge/{key}", response_model=KnowledgeOut)
+def get_knowledge(key: str) -> KnowledgeOut:
+    if not KEY_RE.match(key):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "invalid key")
+    candidate = (KNOWLEDGE_DIR / f"{key}.md").resolve()
+    if not str(candidate).startswith(str(KNOWLEDGE_DIR.resolve())):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "invalid key")
+    if not candidate.exists():
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"no knowledge entry for {key!r}")
+    text = candidate.read_text(encoding="utf-8")
+    return KnowledgeOut(key=key, title=_title_from_md(text, key), html=_render(text))
+```
+
+- [ ] **Step 7: Wire into `src/pentk_api/main.py`**
+
+Update import: `from pentk_api.routers import egress, engagements, health, hosts, knowledge, loot, scans, screenshots`
+
+Add: `app.include_router(knowledge.router, prefix="/api")`
+
+- [ ] **Step 8: Add Learn drawer to UI**
+
+In `src/pentk_web/static/index.html`, just inside `<body>` at the very top, add:
+
+```html
+  <aside id="learn-drawer" class="fixed top-0 right-0 h-full w-80 bg-white shadow-2xl border-l p-4 overflow-y-auto z-50 hidden">
+    <div class="flex justify-between items-center mb-2">
+      <h3 class="font-semibold">Learn</h3>
+      <button id="learn-close" class="text-slate-500">&times;</button>
+    </div>
+    <article id="learn-content" class="prose prose-sm max-w-none"></article>
+  </aside>
+  <button id="learn-toggle" class="fixed bottom-4 right-4 bg-blue-600 text-white rounded-full w-12 h-12 shadow-lg z-40">?</button>
+```
+
+- [ ] **Step 9: Add JS for the drawer in `src/pentk_web/static/app.js`**
+
+Append:
+
+```javascript
+// --- learn drawer --------------------------------------------------------
+const learnDrawer = document.querySelector("#learn-drawer");
+const learnContent = document.querySelector("#learn-content");
+
+const KEY_FOR_TAB = {
+  dashboard: "glossary",
+  engagements: "glossary",
+  scan: "nmap",
+  loot: "glossary",
+  shots: "glossary",
+};
+
+async function showLearnFor(key) {
+  learnContent.innerHTML = "Loading…";
+  learnDrawer.classList.remove("hidden");
+  const r = await fetch(`/api/knowledge/${key}`);
+  if (!r.ok) {
+    learnContent.innerHTML = `<p>No content yet for <code>${escapeHtml(key)}</code>.</p>`;
+    return;
+  }
+  const data = await r.json();
+  learnContent.innerHTML = data.html;
+}
+
+document.querySelector("#learn-toggle").addEventListener("click", () => {
+  const activeBtn = document.querySelector(".tab-btn.bg-slate-200");
+  const tab = activeBtn ? activeBtn.dataset.tab : "dashboard";
+  showLearnFor(KEY_FOR_TAB[tab] || "glossary");
+});
+
+document.querySelector("#learn-close").addEventListener("click", () => {
+  learnDrawer.classList.add("hidden");
+});
+```
+
+- [ ] **Step 10: Run, verify pass**
+
+```bash
+pytest tests/api/test_knowledge.py -v
+```
+
+Expected: 4 passed.
+
+- [ ] **Step 11: Commit**
+
+```bash
+git add src/pentk_api/routers/knowledge.py src/pentk_api/schemas.py src/pentk_api/main.py \
+        src/pentk_web/knowledge/ src/pentk_web/static/index.html src/pentk_web/static/app.js \
+        tests/api/test_knowledge.py pyproject.toml
+git commit -m "feat(knowledge): add markdown-rendered explainer endpoint and Learn drawer"
+```
+
+---
+
+## Task 23: Manual Test Doc
 
 Document the end-to-end manual test the engineer (and user) should run before declaring Plan 1 complete.
 
@@ -3694,7 +4715,7 @@ git commit -m "docs: add Plan 1 manual test procedure"
 
 ---
 
-## Task 20: Final Sweep — Coverage Check + README Polish
+## Task 24: Final Sweep — Coverage Check + README Polish
 
 **Files:**
 - Modify: `README.md`
@@ -3727,14 +4748,17 @@ See the design spec at [docs/superpowers/specs/2026-04-25-pentk-design.md](docs/
 - Per-scan toggle: direct or Privado SOCKS5
 - Live output streamed via WebSocket to phone or desktop
 - Engagements + hosts CRUD
+- Loot tracker (creds, hashes, tokens, files, notes) tied to engagement
+- Screenshot upload + gallery (PNG/JPG/WEBP, magic-byte sniff, 10MB cap)
+- Knowledge framework: markdown explainers + glossary, "Learn" drawer
 - All proxy creds redacted in DB, UI, and logs
 
 ## Roadmap (Plans 2–5)
 
-- Plan 2: ffuf + gobuster + whatweb + subfinder wrappers and UI
-- Plan 3: revshell generator, msfvenom wrapper, listener with xterm
-- Plan 4: knowledge panels, glossary, beginner-mode polish
-- Plan 5: loot tracker, screenshot manager
+- Plan 2: web enum suite — subfinder, whatweb, ffuf, gobuster
+- Plan 3: exploitation — revshell generator, ncat listener with xterm, msfvenom wrapper
+- Plan 4: beginner-mode polish + content fill (per-tool knowledge, per-port service explainers, glossary content, "next step" suggestions)
+- Plan 5: v2 stretch — vuln scanning, cred attacks, exit chaining, AI assistant
 
 ## Quickstart (WSL2 Ubuntu 24.04)
 
@@ -3790,13 +4814,14 @@ git status
 git log --oneline | head -25
 ```
 
-Expected: working tree clean. ~20 commits, one per task.
+Expected: working tree clean. ~24 commits, one per task.
 
 ---
 
 ## Self-Review Notes (engineer should not need to read; left for plan author)
 
-- **Spec coverage check:** Plan 1 covers spec sections 1 (purpose/scope partial — only nmap), 2 (architecture full), 3 (data model: engagement/host/service/scan/scan_output/finding subset; loot/screenshot/listener/payload deferred to later plans), 4 (nmap wrapper only; remaining wrappers deferred), 5 (P1 quietness mostly via egress mechanism + privado default; P2/P3 minimal — full beginner UI + knowledge panels deferred to Plan 4), 6 (testing layers 1+2+4 covered; layer 3 covered for nmap-localhost only; layer 5 covered as manual-test-plan-1.md).
-- **Placeholders:** none.
-- **Type consistency:** `NmapArgs`, `NmapWrapper`, `Finding`, `ScanRunner`, `SubscriberQueue`, `ProxyConfig`, `EgressCheckResult`, schemas — used consistently across tasks. Cross-checked.
-- **Beginner Mode:** spec marks ON-by-default; plan ships the `beginner_mode` config flag wired in Task 2 but UI behavior (extra confirms, longer explainers) is deferred to Plan 4. Foundation honors the data, polish lands later.
+- **Spec coverage check:** Plan 1 covers spec sections 1 (purpose/scope: nmap + loot + screenshots + knowledge framework all in scope; remaining wrappers deferred), 2 (architecture full), 3 (data model: engagement/host/service/scan/scan_output/finding/loot/screenshot covered; listener/payload deferred to Plan 3), 4 (nmap wrapper only; remaining wrappers deferred), 5 (P1 quietness via egress + privado default; P2 mobile-first UI + tooltip-light copy lands here, P3 knowledge framework lands here, full content fill in Plan 4), 6 (testing layers 1+2+4 covered; layer 3 covered for nmap-localhost only; layer 5 covered as manual-test-plan-1.md), 8 (this plan = "Plan 1" of the phasing).
+- **Placeholders:** none. `services/README.md` exists explicitly as a placeholder for Plan 4 to fill out per-port files; that is by design, not a TODO.
+- **Type consistency:** `NmapArgs`, `NmapWrapper`, `Finding`, `ScanRunner`, `SubscriberQueue`, `ProxyConfig`, `EgressCheckResult`, `Loot`, `Screenshot`, `LootIn/Out`, `ScreenshotOut`, `KnowledgeOut`, schemas — used consistently across tasks. Cross-checked.
+- **Beginner Mode:** spec marks ON-by-default; plan ships the `beginner_mode` config flag wired in Task 2 + the Learn drawer + knowledge endpoints in Task 22. Per-tool content + per-port explainers + "next step" wiring lands in Plan 4.
+- **Phasing alignment:** matches spec Section 8 — Plan 1 ends with a complete usable loop (recon → record findings → screenshot), not a half-product.
