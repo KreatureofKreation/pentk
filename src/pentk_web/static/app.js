@@ -593,3 +593,43 @@ $('[data-tab="shots"]').addEventListener("click", loadShots);
 $("#active-engagement").addEventListener("change", () => {
   if (!$('[data-pane="shots"]').classList.contains("hidden")) loadShots();
 });
+
+// --- learn drawer --------------------------------------------------------
+// Per-tab default knowledge key. Plan 4 will fill in more entries.
+const LEARN_KEY_FOR_TAB = {
+  dashboard: "glossary",
+  engagements: "glossary",
+  scan: "nmap",
+  ffuf: "glossary",
+  gobuster: "glossary",
+  whatweb: "glossary",
+  loot: "glossary",
+  shots: "glossary",
+  glossary: "glossary",
+};
+
+const learnDrawer = $("#learn-drawer");
+const learnContent = $("#learn-content");
+
+async function showLearnFor(key) {
+  learnContent.innerHTML = "Loading…";
+  learnDrawer.classList.remove("hidden");
+  const r = await fetch(`/api/knowledge/${encodeURIComponent(key)}`);
+  if (!r.ok) {
+    learnContent.innerHTML = `<p>No content yet for <code>${escapeHtml(key)}</code>.</p>`;
+    return;
+  }
+  const data = await r.json();
+  // Server already sanitizes HTML via bleach; safe to inject.
+  learnContent.innerHTML = data.html;
+}
+
+$("#learn-toggle").addEventListener("click", () => {
+  const activeBtn = $(".tab-btn.bg-slate-200");
+  const tab = activeBtn ? activeBtn.dataset.tab : "dashboard";
+  showLearnFor(LEARN_KEY_FOR_TAB[tab] || "glossary");
+});
+
+$("#learn-close").addEventListener("click", () => {
+  learnDrawer.classList.add("hidden");
+});

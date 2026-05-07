@@ -7,7 +7,17 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from pentk_api.routers import egress, engagements, health, hosts, lhost, loot, scans, screenshots
+from pentk_api.routers import (
+    egress,
+    engagements,
+    health,
+    hosts,
+    knowledge,
+    lhost,
+    loot,
+    scans,
+    screenshots,
+)
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "pentk_web" / "static"
 
@@ -22,6 +32,7 @@ def create_app() -> FastAPI:
     app.include_router(lhost.router, prefix="/api")
     app.include_router(loot.router, prefix="/api")
     app.include_router(screenshots.router, prefix="/api")
+    app.include_router(knowledge.router, prefix="/api")
     app.include_router(scans.ws_router)  # /ws/* — unprefixed
 
     if WEB_DIR.exists():

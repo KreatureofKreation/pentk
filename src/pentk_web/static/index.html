@@ -11,6 +11,15 @@
   </style>
 </head>
 <body class="bg-slate-100 text-slate-900 min-h-screen">
+  <aside id="learn-drawer" class="fixed top-0 right-0 h-full w-80 bg-white shadow-2xl border-l p-4 overflow-y-auto z-50 hidden">
+    <div class="flex justify-between items-center mb-2">
+      <h3 class="font-semibold">Learn</h3>
+      <button id="learn-close" class="text-slate-500" aria-label="Close Learn drawer">&times;</button>
+    </div>
+    <article id="learn-content" class="prose prose-sm max-w-none"></article>
+  </aside>
+  <button id="learn-toggle" class="fixed bottom-4 right-4 bg-blue-600 text-white rounded-full w-12 h-12 shadow-lg z-40" aria-label="Open Learn drawer">?</button>
+
   <header class="bg-slate-900 text-white px-4 py-3 flex items-center gap-3">
     <h1 class="font-bold text-lg">pentk</h1>
     <span class="text-xs text-slate-300 hidden md:inline">beginner-friendly pen-test toolkit (v0.3)</span>

@@ -106,3 +106,9 @@ class ScreenshotOut(BaseModel):
     file_path: str
     caption: Optional[str]
     created_at: datetime
+
+
+class KnowledgeOut(BaseModel):
+    key: str
+    title: str
+    html: str
