@@ -114,11 +114,16 @@ def validate_port(value: int | str) -> int:
     return n
 
 
-_WORDLIST_ROOTS = [Path("/usr/share/wordlists")]
+_WORDLIST_ROOTS = [
+    Path("/usr/share/wordlists"),
+    # seclists installed via snap (snap install seclists) mounts here.
+    # Pen-test wordlists from PortSwigger / projectdiscovery curated lists.
+    Path("/snap/seclists/current"),
+]
 
 
 def validate_wordlist_path(value: str) -> Path:
-    """Wordlist must exist and resolve under PENTK_HOME/wordlists or /usr/share/wordlists."""
+    """Wordlist must exist and resolve under PENTK_HOME/wordlists, /usr/share/wordlists, or the seclists snap root."""
     if not isinstance(value, str) or not value:
         raise InvalidInputError("wordlist path must be a non-empty string")
     p = Path(value).expanduser().resolve()

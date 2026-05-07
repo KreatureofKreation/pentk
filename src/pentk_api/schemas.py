@@ -51,8 +51,8 @@ class NmapScanArgs(BaseModel):
 class ScanIn(BaseModel):
     engagement_id: int
     host_id: Optional[int] = None
-    tool: Literal["nmap"]
-    args: NmapScanArgs
+    tool: Literal["nmap", "ffuf", "gobuster", "whatweb", "subfinder", "revshell", "msfvenom", "listener"]
+    args: dict
     egress: Literal["direct", "privado"] = "privado"
 
 
@@ -75,3 +75,7 @@ class EgressCheckOut(BaseModel):
     privado_ok: bool
     tunnel_leaks: bool
     banner: str
+
+
+class LhostSuggestOut(BaseModel):
+    lhost: Optional[str]

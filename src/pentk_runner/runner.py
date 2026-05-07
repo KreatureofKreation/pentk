@@ -41,7 +41,15 @@ class ScanRunner:
     def __init__(self, session_factory: Callable[[], Session]) -> None:
         self._session_factory = session_factory
 
-    async def run(self, *, scan_id: int, cmd: list[str], subscriber: SubscriberQueue | None = None) -> None:
+    async def run(
+        self,
+        *,
+        scan_id: int,
+        cmd: list[str],
+        subscriber: SubscriberQueue | None = None,
+        wrapper=None,
+        wrapper_args=None,
+    ) -> None:
         sub = subscriber or SubscriberQueue()
         session = self._session_factory()
 
@@ -67,23 +75,51 @@ class ScanRunner:
             await sub.put(OutputLine(stream="system", chunk=f"failed to start: {e}", is_done=True))
             return
 
-        async def pump(stream_name: str, reader: asyncio.StreamReader) -> None:
+        stdout_buf: list[str] = []
+        stderr_buf: list[str] = []
+
+        async def pump(stream_name: str, reader: asyncio.StreamReader, buf: list[str]) -> None:
             while True:
                 raw = await reader.readline()
                 if not raw:
                     return
                 text = raw.decode("utf-8", errors="replace").rstrip("\n")
+                buf.append(text)
                 session.add(ScanOutput(scan_id=scan.id, stream=stream_name, chunk=text, ts=utcnow()))
                 session.commit()
                 await sub.put(OutputLine(stream=stream_name, chunk=text))
 
         await asyncio.gather(
-            pump("stdout", proc.stdout),
-            pump("stderr", proc.stderr),
+            pump("stdout", proc.stdout, stdout_buf),
+            pump("stderr", proc.stderr, stderr_buf),
         )
         rc = await proc.wait()
         scan.exit_code = rc
         scan.status = "done" if rc == 0 else "error"
         scan.finished_at = utcnow()
         session.commit()
+
+        # Plan 3 addition: invoke wrapper.parse_output and persist Finding rows.
+        if wrapper is not None:
+            full_stdout = "\n".join(stdout_buf)
+            full_stderr = "\n".join(stderr_buf)
+            try:
+                # parse_output may or may not accept _args kwarg depending on wrapper.
+                try:
+                    findings = wrapper.parse_output(full_stdout, full_stderr, _args=wrapper_args)
+                except TypeError:
+                    findings = wrapper.parse_output(full_stdout, full_stderr)
+            except Exception:
+                findings = []
+            from pentk_core.models import Finding as DbFinding  # local import — avoids cycle
+            import json as _json
+            for f in findings:
+                session.add(DbFinding(
+                    scan_id=scan.id,
+                    kind=f.kind,
+                    data_json=_json.dumps(f.data),
+                ))
+            if findings:
+                session.commit()
+
         await sub.put(OutputLine(stream="system", chunk=f"exit {rc}", is_done=True))

@@ -1,4 +1,4 @@
-"""Pre-flight check: compare direct vs Privado public IP."""
+"""Pre-flight check: compare direct vs proxy (e.g. Tor) public IP."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -12,6 +12,8 @@ IPINFO_URL = "https://ipinfo.io/json"
 TIMEOUT_SECONDS = 8.0
 
 
+# Field names use 'privado_*' for API/DB stability (changing them is breaking).
+# User-visible banner strings say "Proxy" — see banner() below.
 @dataclass(frozen=True)
 class EgressCheckResult:
     direct_ip: str | None
@@ -21,10 +23,10 @@ class EgressCheckResult:
 
     def banner(self) -> str:
         if not self.privado_ok:
-            return "Privado tunnel unreachable. Scans set to `privado` egress will refuse to run."
+            return "Proxy unreachable. Scans set to proxy egress will refuse to run."
         if self.tunnel_leaks:
-            return "TUNNEL BROKEN — direct and Privado IPs match. Don't run scans until fixed."
-        return f"Privado OK. Target sees {self.privado_ip}, not your direct IP {self.direct_ip}."
+            return "TUNNEL BROKEN — direct and proxy IPs match. Don't run scans until fixed."
+        return f"Proxy OK. Target sees {self.privado_ip}, not your direct IP {self.direct_ip}."
 
 
 def _default_factory(*, proxy: str | None = None):

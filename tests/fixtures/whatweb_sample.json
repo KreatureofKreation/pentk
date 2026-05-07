@@ -1,0 +1,1 @@
+{"target":"http://10.0.0.5","http_status":200,"plugins":{"HTTPServer":{"version":["nginx/1.18.0"],"string":["nginx/1.18.0 (Ubuntu)"]},"Title":{"string":["Welcome to nginx!"]},"Country":{"string":["UNITED STATES"],"module":["US"]}}}

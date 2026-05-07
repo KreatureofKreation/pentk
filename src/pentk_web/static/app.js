@@ -2,8 +2,62 @@
 const $ = (sel, root=document) => root.querySelector(sel);
 const $$ = (sel, root=document) => Array.from(root.querySelectorAll(sel));
 
+// Format an HTTP error Response into a human-readable string.
+// Resolves to: a string suitable for alert() or text-content injection.
+// NOT pre-escaped — callers writing to innerHTML must wrap in escapeHtml().
+async function formatApiError(response) {
+  let body;
+  try { body = await response.json(); }
+  catch { return `${response.status} ${response.statusText}`.trim(); }
+
+  const d = body?.detail;
+  if (typeof d === "string") return d;
+  if (Array.isArray(d)) {
+    // Pydantic validation array: pick the first error and render its loc + msg.
+    const first = d[0];
+    if (first) {
+      const loc = Array.isArray(first.loc) ? first.loc.filter(x => x !== "body").join(".") : "";
+      const msg = first.msg;
+      if (msg) return loc ? `${loc}: ${msg}` : msg;
+    }
+    // empty array or entry without msg — fall through to status fallback
+  }
+  return `${response.status} ${response.statusText}`.trim();
+}
+
+function setRunButtonsEnabled(enabled) {
+  $$("form button[type=submit], form button:not([type])").forEach(btn => {
+    // Skip the engagement-create button itself (it doesn't need an engagement).
+    if (btn.closest("#new-eng")) return;
+    btn.disabled = !enabled;
+    btn.classList.toggle("opacity-50", !enabled);
+    btn.classList.toggle("cursor-not-allowed", !enabled);
+  });
+}
+
+// Initial state: disabled until loadEngagements resolves.
+setRunButtonsEnabled(false);
+
+// Listener WS + xterm references — disposed on tab change so browsing away
+// from the listener pane doesn't leave a zombie websocket open.
+let _activeListenerWS = null;
+let _activeListenerTerm = null;
+
+function disposeActiveListener() {
+  if (_activeListenerWS) {
+    try { _activeListenerWS.close(); } catch (e) { /* ignore */ }
+    _activeListenerWS = null;
+  }
+  if (_activeListenerTerm) {
+    try { _activeListenerTerm.dispose(); } catch (e) { /* ignore */ }
+    _activeListenerTerm = null;
+  }
+}
+
 // --- tabs ----------------------------------------------------------------
 function showTab(name) {
+  // Tear down the listener xterm + WS when leaving the listener pane.
+  if (name !== "listener") disposeActiveListener();
   $$("[data-pane]").forEach(p => p.classList.toggle("hidden", p.dataset.pane !== name));
   $$(".tab-btn").forEach(b => {
     b.classList.toggle("bg-slate-200", b.dataset.tab === name);
@@ -26,7 +80,7 @@ $("#check-egress").addEventListener("click", async () => {
   out.innerHTML = `
     <div class="font-medium mb-1">${escapeHtml(data.banner)}</div>
     <div class="text-sm">Direct IP: <span class="font-mono">${escapeHtml(data.direct_ip ?? "—")}</span></div>
-    <div class="text-sm">Privado IP: <span class="font-mono">${escapeHtml(data.privado_ip ?? "—")}</span></div>
+    <div class="text-sm">Proxy IP: <span class="font-mono">${escapeHtml(data.privado_ip ?? "—")}</span></div>
   `;
 });
 
@@ -41,9 +95,40 @@ async function loadEngagements() {
         <span>${escapeHtml(e.name)}</span>
         <span class="text-xs text-slate-500">${new Date(e.created_at).toLocaleString()}</span>
       </li>`).join("");
-  // Also populate engagement dropdown on scan form.
-  const sel = $("select[name=engagement_id]");
-  sel.innerHTML = rows.map(e => `<option value="${e.id}">${escapeHtml(e.name)}</option>`).join("");
+  // Populate the global active-engagement selector.
+  const opts = rows.map(e => `<option value="${e.id}">${escapeHtml(e.name)}</option>`).join("");
+  const sel = $("#active-engagement");
+  sel.innerHTML = opts;
+  const remembered = localStorage.getItem("pentk.activeEngagement");
+  if (remembered && rows.some(e => String(e.id) === remembered)) {
+    sel.value = remembered;
+  } else {
+    // Stale or missing — clear and fall through to default first option.
+    if (remembered) localStorage.removeItem("pentk.activeEngagement");
+    if (rows.length > 0) {
+      sel.value = String(rows[0].id);
+      localStorage.setItem("pentk.activeEngagement", sel.value);
+    }
+  }
+  setRunButtonsEnabled(rows.length > 0);
+}
+$("#active-engagement").addEventListener("change", (ev) => {
+  localStorage.setItem("pentk.activeEngagement", ev.target.value);
+});
+
+function activeEngagementId() {
+  const v = $("#active-engagement").value;
+  return v ? parseInt(v, 10) : null;
+}
+
+// Returns the active engagement id, or null after showing a friendly alert.
+function requireEngagement() {
+  const id = activeEngagementId();
+  if (id === null) {
+    alert("Pick an engagement in the header before running a tool.\n\nTip: open the Engagements tab to create one.");
+    return null;
+  }
+  return id;
 }
 
 $("#new-eng").addEventListener("submit", async (ev) => {
@@ -65,8 +150,10 @@ loadEngagements();
 $("#scan-form").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const f = ev.target;
+  const eid = requireEngagement();
+  if (eid === null) return;
   const body = {
-    engagement_id: parseInt(f.engagement_id.value, 10),
+    engagement_id: eid,
     tool: "nmap",
     egress: f.egress.value,
     args: {
@@ -80,27 +167,46 @@ $("#scan-form").addEventListener("submit", async (ev) => {
     headers: {"Content-Type": "application/json"},
     body: JSON.stringify(body),
   });
-  if (!r.ok) { alert("Scan rejected: " + await r.text()); return; }
+  if (!r.ok) { alert("Scan rejected: " + await formatApiError(r)); return; }
   const scan = await r.json();
   $("#cmd-preview").classList.remove("hidden");
   $("#cmd-preview").textContent = "$ " + scan.command;
   $("#scan-status").classList.remove("hidden");
   $("#scan-status").textContent = `Scan #${scan.id} ${scan.status} (egress: ${scan.egress})`;
   const out = $("#scan-output");
-  out.classList.remove("hidden");
+  $("#scan-output-details").classList.remove("hidden");
   out.textContent = "";
-  attachWS(scan.id);
+  out._findingsContainer = $("#scan-findings");
+  out._findingsRenderer = renderNmapFindings;
+  out._findingsContainer.dataset.scanId = String(scan.id);
+  out._findingsDetailsId = "scan-output-details";
+  attachWS(scan.id, out, "scan-status");
 });
 
-function attachWS(scanId) {
+function attachWS(scanId, outEl = null, statusElId = "scan-status") {
   const proto = location.protocol === "https:" ? "wss" : "ws";
   const ws = new WebSocket(`${proto}://${location.host}/ws/scans/${scanId}`);
-  const out = $("#scan-output");
+  const out = outEl ?? $("#scan-output");
   ws.onmessage = (ev) => {
     const msg = JSON.parse(ev.data);
     if (msg.type === "done") {
       out.textContent += "\n[scan finished]\n";
-      $("#scan-status").textContent += " — done";
+      $(`#${statusElId}`).textContent += " — done";
+      // Pull parsed findings if the caller passed a renderer hint.
+      if (out._findingsContainer && out._findingsRenderer) {
+        fetch(`/api/scans/${scanId}/findings`)
+          .then(r => r.json())
+          .then(findings => {
+            out._findingsContainer.classList.remove("hidden");
+            out._findingsRenderer(findings, out._findingsContainer);
+            // If no findings, auto-expand the raw-output <details> so the
+            // user can see what the tool actually printed (likely an error).
+            if (!findings.length && out._findingsDetailsId) {
+              const det = document.getElementById(out._findingsDetailsId);
+              if (det) det.setAttribute("open", "");
+            }
+          });
+      }
       return;
     }
     out.textContent += msg.chunk + "\n";
@@ -109,7 +215,272 @@ function attachWS(scanId) {
   ws.onerror = () => out.textContent += "\n[ws error]\n";
 }
 
+// --- generic tool submit -------------------------------------------------
+function wireToolForm(toolName, formId, statusId, outputId, cmdPreviewId, buildBody, opts = {}) {
+  $(`#${formId}`).addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const f = ev.target;
+    const eid = requireEngagement();
+    if (eid === null) return;
+    const body = buildBody(f);
+    body.engagement_id = eid;  // override whatever buildBody put there
+    const r = await fetch("/api/scans", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(body),
+    });
+    if (!r.ok) { alert(`${toolName} rejected: ` + await formatApiError(r)); return; }
+    const scan = await r.json();
+    $(`#${cmdPreviewId}`).classList.remove("hidden");
+    $(`#${cmdPreviewId}`).textContent = "$ " + scan.command;
+    $(`#${statusId}`).classList.remove("hidden");
+    $(`#${statusId}`).textContent = `Scan #${scan.id} ${scan.status} (egress: ${scan.egress})`;
+    const out = $(`#${outputId}`);
+    if (opts.findingsContainerId && opts.findingsRenderer) {
+      out._findingsContainer = $(`#${opts.findingsContainerId}`);
+      out._findingsRenderer = opts.findingsRenderer;
+      out._findingsContainer.dataset.scanId = String(scan.id);
+      if (opts.outputDetailsId) out._findingsDetailsId = opts.outputDetailsId;
+    }
+    if (opts.outputDetailsId) {
+      $(`#${opts.outputDetailsId}`).classList.remove("hidden");
+    } else {
+      out.classList.remove("hidden");
+    }
+    out.textContent = "";
+    attachWS(scan.id, out, statusId);
+  });
+}
+
+wireToolForm("ffuf", "ffuf-form", "ffuf-status", "ffuf-output", "ffuf-cmd-preview", (f) => ({
+  engagement_id: activeEngagementId(),
+  tool: "ffuf",
+  egress: f.egress.value,
+  args: {
+    target_url: f.target_url.value.trim(),
+    wordlist: f.wordlist.value.trim(),
+    extensions: f.extensions.value.trim() || null,
+  },
+}), {
+  findingsContainerId: "ffuf-findings",
+  findingsRenderer: renderFfufFindings,
+  outputDetailsId: "ffuf-output-details",
+});
+
+wireToolForm("gobuster", "gobuster-form", "gobuster-status", "gobuster-output", "gobuster-cmd-preview", (f) => ({
+  engagement_id: activeEngagementId(),
+  tool: "gobuster",
+  egress: f.egress.value,
+  args: {
+    mode: f.mode.value,
+    target: f.target.value.trim(),
+    wordlist: f.wordlist.value.trim(),
+    extensions: f.extensions.value.trim() || null,
+  },
+}));
+
+wireToolForm("whatweb", "whatweb-form", "whatweb-status", "whatweb-output", "whatweb-cmd-preview", (f) => ({
+  engagement_id: activeEngagementId(),
+  tool: "whatweb",
+  egress: f.egress.value,
+  args: {
+    target_url: f.target_url.value.trim(),
+    aggression: parseInt(f.aggression.value, 10),
+  },
+}));
+
+wireToolForm("subfinder", "subfinder-form", "subfinder-status", "subfinder-output", "subfinder-cmd-preview", (f) => ({
+  engagement_id: activeEngagementId(),
+  tool: "subfinder",
+  egress: "direct",  // always — wrapper enforces this server-side too
+  args: {domain: f.domain.value.trim()},
+}));
+
+wireToolForm("revshell", "revshell-form", "revshell-status", "revshell-output", "revshell-cmd-preview", (f) => ({
+  engagement_id: activeEngagementId(),
+  tool: "revshell",
+  egress: "direct",
+  args: {
+    language: f.language.value,
+    lhost: f.lhost.value.trim(),
+    lport: parseInt(f.lport.value, 10),
+  },
+}));
+
+wireToolForm("msfvenom", "msfvenom-form", "msfvenom-status", "msfvenom-output", "msfvenom-cmd-preview", (f) => ({
+  engagement_id: activeEngagementId(),
+  tool: "msfvenom",
+  egress: "direct",
+  args: {
+    payload_type: f.payload_type.value,
+    format: f.format.value,
+    lhost: f.lhost.value.trim(),
+    lport: parseInt(f.lport.value, 10),
+    out_filename: f.out_filename.value.trim(),
+  },
+}), {
+  findingsContainerId: "msfvenom-findings",
+  findingsRenderer: renderMsfvenomFindings,
+  outputDetailsId: "msfvenom-output-details",
+});
+
+// LHOST auto-fill on tab activation.
+async function maybeAutofillLhost() {
+  try {
+    const r = await fetch("/api/lhost/suggest");
+    const d = await r.json();
+    if (d.lhost) {
+      $$("input[name=lhost]").forEach(inp => { if (!inp.value) inp.value = d.lhost; });
+    }
+  } catch (e) { /* no-op */ }
+}
+$$(".tab-btn").forEach(b => b.addEventListener("click", () => {
+  if (["revshell", "msfvenom", "listener"].includes(b.dataset.tab)) maybeAutofillLhost();
+}));
+
+// --- listener (xterm.js) -------------------------------------------------
+let _xtermLoaded = false;
+async function loadXterm() {
+  if (_xtermLoaded) return;
+  await new Promise((res, rej) => {
+    const s = document.createElement("script");
+    s.src = "https://cdn.jsdelivr.net/npm/xterm@5.5.0/lib/xterm.js";
+    s.onload = res; s.onerror = rej;
+    document.head.appendChild(s);
+  });
+  _xtermLoaded = true;
+}
+
+$("#listener-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const f = ev.target;
+  const eid = requireEngagement();
+  if (eid === null) return;
+  const lport = parseInt(f.lport.value, 10);
+  const body = {
+    engagement_id: eid,
+    tool: "listener",
+    egress: "direct",
+    args: {lport},
+  };
+  const r = await fetch("/api/scans", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify(body),
+  });
+  if (!r.ok) { alert("Listener rejected: " + await formatApiError(r)); return; }
+  const scan = await r.json();
+  $("#listener-status").classList.remove("hidden");
+  $("#listener-status").textContent = `Listener #${scan.id} on port ${lport} (waiting for callback)`;
+
+  // Tear down any previous listener before starting a new one.
+  disposeActiveListener();
+
+  await loadXterm();
+  const termEl = $("#listener-term");
+  termEl.classList.remove("hidden");
+  termEl.innerHTML = "";
+  const term = new window.Terminal({ cursorBlink: true, fontSize: 13, theme: { background: "#000" } });
+  term.open(termEl);
+  _activeListenerTerm = term;
+
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  const ws = new WebSocket(`${proto}://${location.host}/ws/listener/${scan.id}`);
+  _activeListenerWS = ws;
+  ws.binaryType = "arraybuffer";
+
+  ws.onmessage = (ev) => {
+    if (typeof ev.data === "string") {
+      try {
+        const msg = JSON.parse(ev.data);
+        if (msg.type === "error") { term.write(`\r\n[error] ${msg.message}\r\n`); return; }
+      } catch (e) { /* fall through to write raw */ }
+      term.write(ev.data);
+    } else {
+      term.write(new Uint8Array(ev.data));
+    }
+  };
+  ws.onclose = () => term.write("\r\n[listener disconnected]\r\n");
+  term.onData((data) => {
+    if (ws.readyState === WebSocket.OPEN) ws.send(new TextEncoder().encode(data));
+  });
+});
+
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, c =>
     ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+}
+
+// Render nmap open_port findings as a table inside `containerEl`.
+function renderNmapFindings(findings, containerEl) {
+  if (!findings.length) {
+    containerEl.innerHTML = '<div class="text-sm text-slate-500">No open ports found.</div>';
+    return;
+  }
+  const rows = findings.map(f => {
+    const d = f.data;
+    const svc = [d.service_name, d.product, d.version].filter(Boolean).join(" ");
+    return `<tr class="border-t">
+      <td class="px-2 py-1 font-mono">${escapeHtml(d.port)}/${escapeHtml(d.protocol)}</td>
+      <td class="px-2 py-1">${escapeHtml(d.state)}</td>
+      <td class="px-2 py-1 font-mono text-xs">${escapeHtml(svc || "—")}</td>
+    </tr>`;
+  }).join("");
+  containerEl.innerHTML = `
+    <table class="w-full text-sm bg-white border rounded">
+      <thead class="bg-slate-100 text-left text-xs uppercase tracking-wide">
+        <tr><th class="px-2 py-1">Port</th><th class="px-2 py-1">State</th><th class="px-2 py-1">Service</th></tr>
+      </thead>
+      <tbody>${rows}</tbody>
+    </table>`;
+}
+
+// Render ffuf http_endpoint findings as a hit list inside `containerEl`.
+function renderFfufFindings(findings, containerEl) {
+  if (!findings.length) {
+    containerEl.innerHTML = '<div class="text-sm text-slate-500">No paths matched.</div>';
+    return;
+  }
+  const rows = findings.map(f => {
+    const d = f.data;
+    return `<tr class="border-t">
+      <td class="px-2 py-1 font-mono text-xs break-all">${escapeHtml(d.url ?? d.path ?? "?")}</td>
+      <td class="px-2 py-1">${escapeHtml(d.status ?? "—")}</td>
+      <td class="px-2 py-1 text-xs">${escapeHtml(d.length ?? "—")}</td>
+    </tr>`;
+  }).join("");
+  containerEl.innerHTML = `
+    <table class="w-full text-sm bg-white border rounded">
+      <thead class="bg-slate-100 text-left text-xs uppercase tracking-wide">
+        <tr><th class="px-2 py-1">URL/Path</th><th class="px-2 py-1">Status</th><th class="px-2 py-1">Length</th></tr>
+      </thead>
+      <tbody>${rows}</tbody>
+    </table>`;
+}
+
+// Render msfvenom payload_binary finding as an info card with a download link.
+function renderMsfvenomFindings(findings, containerEl) {
+  if (!findings.length) {
+    containerEl.innerHTML = '<div class="text-sm text-slate-500">No payload generated.</div>';
+    return;
+  }
+  const f = findings.find(x => x.kind === "payload_binary");
+  if (!f) { containerEl.innerHTML = ''; return; }
+  const d = f.data;
+  const sizeKb = (d.size_bytes / 1024).toFixed(1);
+  const filename = d.path.split("/").pop();
+  containerEl.innerHTML = `
+    <div class="border rounded p-3 bg-green-50 border-green-200">
+      <div class="font-medium mb-1">Payload generated</div>
+      <div class="text-sm">Type: <span class="font-mono">${escapeHtml(d.payload_type)}</span></div>
+      <div class="text-sm">Format: <span class="font-mono">${escapeHtml(d.format)}</span></div>
+      <div class="text-sm">LHOST:LPORT → <span class="font-mono">${escapeHtml(d.lhost)}:${escapeHtml(d.lport)}</span></div>
+      <div class="text-sm">Saved to: <span class="font-mono break-all">${escapeHtml(d.path)}</span></div>
+      <div class="text-sm">Size: <span class="font-mono">${escapeHtml(sizeKb)} KB</span></div>
+      <a class="inline-block mt-2 bg-green-600 text-white px-3 py-2 rounded"
+         id="msfvenom-download-link">⬇ Download ${escapeHtml(filename)}</a>
+    </div>`;
+  // Hydrate the link with the real download URL (we have scanId from dataset).
+  const a = $("#msfvenom-download-link");
+  if (a) a.href = `/api/scans/${containerEl.dataset.scanId}/payload`;
 }
