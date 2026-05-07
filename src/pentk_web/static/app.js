@@ -484,3 +484,152 @@ function renderMsfvenomFindings(findings, containerEl) {
   const a = $("#msfvenom-download-link");
   if (a) a.href = `/api/scans/${containerEl.dataset.scanId}/payload`;
 }
+
+// --- loot ----------------------------------------------------------------
+async function loadLoot() {
+  const eid = activeEngagementId();
+  const ul = $("#loot-list");
+  if (eid === null) {
+    ul.innerHTML =
+      '<li class="p-3 text-slate-500 text-sm">No engagements yet — create one first.</li>';
+    return;
+  }
+  const r = await fetch(`/api/engagements/${eid}/loot`);
+  if (!r.ok) {
+    ul.innerHTML = `<li class="p-3 text-red-600 text-sm">Failed to load loot: ${escapeHtml(await formatApiError(r))}</li>`;
+    return;
+  }
+  const rows = await r.json();
+  ul.innerHTML = rows.length === 0
+    ? '<li class="p-3 text-slate-500 text-sm">No loot yet.</li>'
+    : rows.map(l => `<li class="p-3 flex justify-between items-start gap-3">
+        <div>
+          <div class="text-sm"><span class="font-mono bg-slate-200 px-1 rounded">${escapeHtml(l.kind)}</span> ${escapeHtml(l.label || "")}</div>
+          <pre class="text-xs text-slate-600 font-mono whitespace-pre-wrap">${escapeHtml(JSON.stringify(l.data ?? {}, null, 2))}</pre>
+        </div>
+        <button data-loot-del="${l.id}" data-loot-eng="${eid}" class="text-red-600 text-sm">Delete</button>
+      </li>`).join("");
+}
+
+$("#loot-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const eid = requireEngagement();
+  if (eid === null) return;
+  const f = ev.target;
+  let data = null;
+  if (f.data.value.trim()) {
+    try { data = JSON.parse(f.data.value); }
+    catch (e) { alert("Data must be valid JSON: " + e.message); return; }
+  }
+  const r = await fetch(`/api/engagements/${eid}/loot`, {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({kind: f.kind.value, label: f.label.value || null, data}),
+  });
+  if (!r.ok) { alert("Failed: " + await formatApiError(r)); return; }
+  f.reset();
+  loadLoot();
+});
+
+$("#loot-list").addEventListener("click", async (ev) => {
+  const btn = ev.target.closest("[data-loot-del]");
+  if (!btn) return;
+  if (!confirm("Delete this loot entry?")) return;
+  const lid = btn.dataset.lootDel, eid = btn.dataset.lootEng;
+  const r = await fetch(`/api/engagements/${eid}/loot/${lid}`, {method: "DELETE"});
+  if (r.ok) loadLoot();
+  else alert("Delete failed: " + await formatApiError(r));
+});
+
+// Refresh loot whenever the tab is shown.
+$('[data-tab="loot"]').addEventListener("click", loadLoot);
+// Refresh when the active engagement changes too.
+$("#active-engagement").addEventListener("change", () => {
+  if (!$('[data-pane="loot"]').classList.contains("hidden")) loadLoot();
+});
+
+// --- screenshots ---------------------------------------------------------
+async function loadShots() {
+  const eid = activeEngagementId();
+  const gallery = $("#shot-gallery");
+  if (eid === null) {
+    gallery.innerHTML = '<div class="text-slate-500 text-sm col-span-full">No engagements yet — create one first.</div>';
+    return;
+  }
+  const r = await fetch(`/api/engagements/${eid}/screenshots`);
+  if (!r.ok) {
+    gallery.innerHTML = `<div class="text-red-600 text-sm col-span-full">Failed to load screenshots: ${escapeHtml(await formatApiError(r))}</div>`;
+    return;
+  }
+  const rows = await r.json();
+  gallery.innerHTML = rows.length === 0
+    ? '<div class="text-slate-500 text-sm col-span-full">No screenshots yet.</div>'
+    : rows.map(s => `<figure class="bg-white border rounded p-1">
+        <a href="/api/engagements/${eid}/screenshots/${s.id}/raw" target="_blank" rel="noopener">
+          <img src="/api/engagements/${eid}/screenshots/${s.id}/raw" alt="${escapeHtml(s.caption || "screenshot")}" class="w-full h-32 object-cover rounded">
+        </a>
+        <figcaption class="text-xs p-1 truncate" title="${escapeHtml(s.caption || "")}">${escapeHtml(s.caption || "(no caption)")}</figcaption>
+      </figure>`).join("");
+}
+
+$("#shot-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const eid = requireEngagement();
+  if (eid === null) return;
+  const f = ev.target;
+  if (!f.file.files[0]) { alert("Pick an image first."); return; }
+  const fd = new FormData();
+  fd.append("file", f.file.files[0]);
+  if (f.caption.value) fd.append("caption", f.caption.value);
+  const r = await fetch(`/api/engagements/${eid}/screenshots`, {method: "POST", body: fd});
+  if (!r.ok) { alert("Upload failed: " + await formatApiError(r)); return; }
+  f.reset();
+  loadShots();
+});
+
+// Refresh gallery whenever the tab is shown.
+$('[data-tab="shots"]').addEventListener("click", loadShots);
+// Refresh when the active engagement changes too.
+$("#active-engagement").addEventListener("change", () => {
+  if (!$('[data-pane="shots"]').classList.contains("hidden")) loadShots();
+});
+
+// --- learn drawer --------------------------------------------------------
+// Per-tab default knowledge key. Plan 4 will fill in more entries.
+const LEARN_KEY_FOR_TAB = {
+  dashboard: "glossary",
+  engagements: "glossary",
+  scan: "nmap",
+  ffuf: "glossary",
+  gobuster: "glossary",
+  whatweb: "glossary",
+  loot: "glossary",
+  shots: "glossary",
+  glossary: "glossary",
+};
+
+const learnDrawer = $("#learn-drawer");
+const learnContent = $("#learn-content");
+
+async function showLearnFor(key) {
+  learnContent.innerHTML = "Loading…";
+  learnDrawer.classList.remove("hidden");
+  const r = await fetch(`/api/knowledge/${encodeURIComponent(key)}`);
+  if (!r.ok) {
+    learnContent.innerHTML = `<p>No content yet for <code>${escapeHtml(key)}</code>.</p>`;
+    return;
+  }
+  const data = await r.json();
+  // Server already sanitizes HTML via bleach; safe to inject.
+  learnContent.innerHTML = data.html;
+}
+
+$("#learn-toggle").addEventListener("click", () => {
+  const activeBtn = $(".tab-btn.bg-slate-200");
+  const tab = activeBtn ? activeBtn.dataset.tab : "dashboard";
+  showLearnFor(LEARN_KEY_FOR_TAB[tab] || "glossary");
+});
+
+$("#learn-close").addEventListener("click", () => {
+  learnDrawer.classList.add("hidden");
+});

@@ -120,3 +120,30 @@ class Finding(Base):
     data_json: Mapped[str] = mapped_column(Text, nullable=False)
 
     scan: Mapped["Scan"] = relationship(back_populates="findings")
+
+
+class Loot(Base):
+    __tablename__ = "loot"
+    __table_args__ = (
+        CheckConstraint("kind IN ('cred','hash','token','file','note')", name="ck_loot_kind"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    engagement_id: Mapped[int] = mapped_column(ForeignKey("engagement.id", ondelete="CASCADE"), nullable=False)
+    host_id: Mapped[Optional[int]] = mapped_column(ForeignKey("host.id"), nullable=True)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    label: Mapped[Optional[str]] = mapped_column(String(255))
+    data_json: Mapped[Optional[str]] = mapped_column(Text)
+    file_path: Mapped[Optional[str]] = mapped_column(String(1024))   # relative to ~/.pentk/loot/
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class Screenshot(Base):
+    __tablename__ = "screenshot"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    engagement_id: Mapped[int] = mapped_column(ForeignKey("engagement.id", ondelete="CASCADE"), nullable=False)
+    host_id: Mapped[Optional[int]] = mapped_column(ForeignKey("host.id"), nullable=True)
+    file_path: Mapped[str] = mapped_column(String(1024), nullable=False)   # relative to ~/.pentk/screenshots/
+    caption: Mapped[Optional[str]] = mapped_column(String(1024))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)

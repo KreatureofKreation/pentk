@@ -11,6 +11,15 @@
   </style>
 </head>
 <body class="bg-slate-100 text-slate-900 min-h-screen">
+  <aside id="learn-drawer" class="fixed top-0 right-0 h-full w-80 bg-white shadow-2xl border-l p-4 overflow-y-auto z-50 hidden">
+    <div class="flex justify-between items-center mb-2">
+      <h3 class="font-semibold">Learn</h3>
+      <button id="learn-close" class="text-slate-500" aria-label="Close Learn drawer">&times;</button>
+    </div>
+    <article id="learn-content" class="prose prose-sm max-w-none"></article>
+  </aside>
+  <button id="learn-toggle" class="fixed bottom-4 right-4 bg-blue-600 text-white rounded-full w-12 h-12 shadow-lg z-40" aria-label="Open Learn drawer">?</button>
+
   <header class="bg-slate-900 text-white px-4 py-3 flex items-center gap-3">
     <h1 class="font-bold text-lg">pentk</h1>
     <span class="text-xs text-slate-300 hidden md:inline">beginner-friendly pen-test toolkit (v0.3)</span>
@@ -32,6 +41,8 @@
     <button data-tab="revshell" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">Generate revshell</button>
     <button data-tab="msfvenom" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">Generate msfvenom</button>
     <button data-tab="listener" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">Listener</button>
+    <button data-tab="loot" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">Loot</button>
+    <button data-tab="shots" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">Screenshots</button>
     <button data-tab="glossary" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">Glossary</button>
   </nav>
 
@@ -554,6 +565,62 @@
       <div id="listener-status" class="hidden border rounded p-3 bg-white"></div>
       <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/xterm@5.5.0/css/xterm.css">
       <div id="listener-term" class="hidden bg-black p-2 rounded" style="height: 60vh"></div>
+    </section>
+
+    <!-- Loot -->
+    <section data-pane="loot" class="hidden space-y-3">
+      <h2 class="text-xl font-semibold">Loot</h2>
+      <details class="bg-amber-50 border border-amber-200 rounded p-3 text-sm">
+        <summary class="font-medium cursor-pointer py-2">What is loot?</summary>
+        <p class="mt-2">Loot = anything you collect during a test: usernames + passwords, file hashes, tokens, downloaded files, free-form notes. Tied to an engagement so you can find it again later.</p>
+      </details>
+      <form id="loot-form" class="space-y-2 bg-white border rounded p-3">
+        <label class="block text-sm">
+          <span class="font-medium">Kind</span>
+          <select name="kind" class="block border rounded px-2 py-1 w-full">
+            <option value="cred">Credential (username + password)</option>
+            <option value="hash">Hash</option>
+            <option value="token">Token / API key</option>
+            <option value="file">Downloaded file (path note)</option>
+            <option value="note">Free note</option>
+          </select>
+        </label>
+        <label class="block text-sm">
+          <span class="font-medium">Label</span>
+          <input name="label" placeholder="e.g. ssh-admin" class="block border rounded px-2 py-1 w-full">
+          <span class="text-xs text-slate-500 block mt-0.5">Short human label so you recognize this entry later.</span>
+        </label>
+        <label class="block text-sm">
+          <span class="font-medium">Data (JSON)</span>
+          <textarea name="data" rows="3" placeholder='{"username":"admin","password":"hunter2"}' class="block border rounded px-2 py-1 w-full font-mono text-xs"></textarea>
+          <span class="text-xs text-slate-500 block mt-0.5">Free-form JSON. cred = {username,password,service}; hash = {algorithm,hash}; token = {token,service}; note = {text}.</span>
+        </label>
+        <button class="bg-blue-600 text-white px-3 py-1 rounded">Save loot</button>
+      </form>
+      <ul id="loot-list" class="divide-y bg-white border rounded"></ul>
+    </section>
+
+    <!-- Screenshots -->
+    <section data-pane="shots" class="hidden space-y-3">
+      <h2 class="text-xl font-semibold">Screenshots</h2>
+      <details class="bg-amber-50 border border-amber-200 rounded p-3 text-sm">
+        <summary class="font-medium cursor-pointer py-2">What goes here?</summary>
+        <p class="mt-2">Snap things you find — login pages, error messages, leaked info — and attach them to the active engagement. PNG/JPG/WEBP under 10 MB. Files are saved under <span class="font-mono">~/.pentk/screenshots/&lt;engagement_id&gt;/</span> with a server-generated UUID name (the original filename is discarded).</p>
+      </details>
+      <form id="shot-form" class="space-y-2 bg-white border rounded p-3">
+        <label class="block text-sm">
+          <span class="font-medium">Image</span>
+          <input type="file" name="file" accept="image/png,image/jpeg,image/webp" required class="block w-full">
+          <span class="text-xs text-slate-500 block mt-0.5">PNG, JPG, or WEBP. Max 10 MB. Content is sniffed by magic bytes — renamed non-image files are rejected.</span>
+        </label>
+        <label class="block text-sm">
+          <span class="font-medium">Caption</span>
+          <input name="caption" placeholder="e.g. login page" class="block border rounded px-2 py-1 w-full">
+          <span class="text-xs text-slate-500 block mt-0.5">Short note so future-you remembers what this is.</span>
+        </label>
+        <button class="bg-blue-600 text-white px-3 py-1 rounded">Upload</button>
+      </form>
+      <div id="shot-gallery" class="grid grid-cols-2 sm:grid-cols-3 gap-2"></div>
     </section>
 
     <!-- Glossary -->

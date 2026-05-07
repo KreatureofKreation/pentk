@@ -1,10 +1,11 @@
+import json
 from datetime import datetime, timezone
 
 import pytest
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from pentk_core.models import Engagement, Finding, Host, Scan, ScanOutput, Service
+from pentk_core.models import Engagement, Finding, Host, Loot, Scan, ScanOutput, Screenshot, Service
 
 
 def test_create_engagement(db_session):
@@ -97,3 +98,55 @@ def test_finding_attached_to_scan(db_session):
     db_session.commit()
     f = db_session.scalars(select(Finding)).one()
     assert f.kind == "open_port"
+
+
+def test_create_loot_cred(db_session):
+    e = Engagement(name="e1")
+    db_session.add(e)
+    db_session.commit()
+    payload = {"username": "admin", "password": "P@ss!", "service": "ssh"}
+    db_session.add(Loot(
+        engagement_id=e.id, kind="cred", label="ssh-admin",
+        data_json=json.dumps(payload),
+    ))
+    db_session.commit()
+    row = db_session.scalars(select(Loot)).one()
+    assert row.kind == "cred"
+    assert json.loads(row.data_json)["username"] == "admin"
+
+
+def test_loot_cascade_on_engagement_delete(db_session):
+    e = Engagement(name="e1")
+    db_session.add(e)
+    db_session.commit()
+    db_session.add(Loot(engagement_id=e.id, kind="note", data_json='{"text":"hi"}'))
+    db_session.commit()
+    db_session.delete(e)
+    db_session.commit()
+    assert db_session.scalars(select(Loot)).all() == []
+
+
+def test_screenshot_create(db_session):
+    e = Engagement(name="e1")
+    db_session.add(e)
+    db_session.commit()
+    db_session.add(Screenshot(
+        engagement_id=e.id,
+        file_path=f"screenshots/e1/abc.png",
+        caption="login page",
+    ))
+    db_session.commit()
+    row = db_session.scalars(select(Screenshot)).one()
+    assert row.file_path.endswith("abc.png")
+    assert row.caption == "login page"
+
+
+def test_screenshot_cascade_on_engagement_delete(db_session):
+    e = Engagement(name="e1")
+    db_session.add(e)
+    db_session.commit()
+    db_session.add(Screenshot(engagement_id=e.id, file_path="screenshots/e1/x.png"))
+    db_session.commit()
+    db_session.delete(e)
+    db_session.commit()
+    assert db_session.scalars(select(Screenshot)).all() == []

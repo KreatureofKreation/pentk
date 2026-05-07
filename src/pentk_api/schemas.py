@@ -79,3 +79,36 @@ class EgressCheckOut(BaseModel):
 
 class LhostSuggestOut(BaseModel):
     lhost: Optional[str]
+
+
+class LootIn(BaseModel):
+    host_id: Optional[int] = None
+    kind: Literal["cred", "hash", "token", "file", "note"]
+    label: Optional[str] = None
+    data: Optional[dict] = None       # serialized to data_json server-side
+
+
+class LootOut(BaseModel):
+    id: int
+    engagement_id: int
+    host_id: Optional[int]
+    kind: str
+    label: Optional[str]
+    data: Optional[dict]
+    file_path: Optional[str]
+    created_at: datetime
+
+
+class ScreenshotOut(BaseModel):
+    id: int
+    engagement_id: int
+    host_id: Optional[int]
+    file_path: str
+    caption: Optional[str]
+    created_at: datetime
+
+
+class KnowledgeOut(BaseModel):
+    key: str
+    title: str
+    html: str
