@@ -62,6 +62,7 @@ function showTab(name) {
   $$(".tab-btn").forEach(b => {
     b.classList.toggle("bg-slate-200", b.dataset.tab === name);
   });
+  _maybeAutoExpandTeachingPanel(name);
 }
 $$(".tab-btn").forEach(b => b.addEventListener("click", () => showTab(b.dataset.tab)));
 showTab("dashboard");
@@ -155,6 +156,16 @@ $("#scan-form").addEventListener("submit", async (ev) => {
   const f = ev.target;
   const eid = requireEngagement();
   if (eid === null) return;
+
+  // Beginner-mode confirmation on loud timings
+  if (getBeginnerMode() && ["T4", "T5"].includes(f.timing.value)) {
+    const ok = confirm(
+      "T4/T5 timing is loud — most IDS will log it and many sites will rate-limit or block you.\n\n" +
+      "Use only on lab boxes you own.\n\nContinue?"
+    );
+    if (!ok) return;
+  }
+
   const body = {
     engagement_id: eid,
     tool: "nmap",
@@ -706,3 +717,49 @@ $("#learn-toggle").addEventListener("click", () => {
 $("#learn-close").addEventListener("click", () => {
   learnDrawer.classList.add("hidden");
 });
+
+// --- beginner mode ----------------------------------------------------------
+
+function getBeginnerMode() {
+  const stored = localStorage.getItem("pentk.beginnerMode");
+  if (stored === null) return true;  // default ON for new users
+  return stored === "true";
+}
+
+function setBeginnerMode(enabled) {
+  localStorage.setItem("pentk.beginnerMode", String(enabled));
+  document.documentElement.dataset.beginnerMode = String(enabled);
+}
+
+function _initBeginnerMode() {
+  const checkbox = $("#beginner-mode");
+  if (!checkbox) return;
+  const enabled = getBeginnerMode();
+  checkbox.checked = enabled;
+  document.documentElement.dataset.beginnerMode = String(enabled);
+  checkbox.addEventListener("change", (ev) => {
+    setBeginnerMode(ev.target.checked);
+  });
+}
+_initBeginnerMode();
+
+// Auto-expand the first <details> in a pane when beginner mode is on,
+// unless the user has manually collapsed it this session.
+function _maybeAutoExpandTeachingPanel(tabName) {
+  if (!getBeginnerMode()) return;
+  const pane = document.querySelector(`[data-pane="${tabName}"]`);
+  if (!pane) return;
+  const details = pane.querySelector("details");
+  if (!details) return;
+  const sessionKey = `pentk.detailsCollapsed.${tabName}`;
+  if (sessionStorage.getItem(sessionKey) === "true") return;  // user collapsed it
+  details.setAttribute("open", "");
+  // Track manual collapses so we don't re-open on next tab visit.
+  if (!details.dataset.collapseTracked) {
+    details.addEventListener("toggle", () => {
+      if (!details.open) sessionStorage.setItem(sessionKey, "true");
+      else sessionStorage.removeItem(sessionKey);
+    });
+    details.dataset.collapseTracked = "true";
+  }
+}

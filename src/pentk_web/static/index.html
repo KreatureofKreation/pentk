@@ -20,10 +20,15 @@
   </aside>
   <button id="learn-toggle" class="fixed bottom-4 right-4 bg-blue-600 text-white rounded-full w-12 h-12 shadow-lg z-40" aria-label="Open Learn drawer">?</button>
 
-  <header class="bg-slate-900 text-white px-4 py-3 flex items-center gap-3">
+  <header class="bg-slate-900 text-white px-4 py-3 flex items-center gap-3 flex-wrap">
     <h1 class="font-bold text-lg">pentk</h1>
     <span class="text-xs text-slate-300 hidden md:inline">beginner-friendly pen-test toolkit (v0.3)</span>
-    <label class="text-xs ml-auto flex items-center gap-2">
+    <label class="text-xs flex items-center gap-1 ml-auto">
+      <input id="beginner-mode" type="checkbox" class="rounded">
+      <span class="hidden sm:inline">Beginner mode</span>
+      <span class="sm:hidden" aria-hidden="true">Beginner</span>
+    </label>
+    <label class="text-xs flex items-center gap-2">
       <span class="hidden sm:inline">Active engagement:</span>
       <span class="sm:hidden" aria-hidden="true">Eng:</span>
       <select id="active-engagement" class="text-slate-900 px-2 py-1 rounded text-xs max-w-[40vw]"></select>
