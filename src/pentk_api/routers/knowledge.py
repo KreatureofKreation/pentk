@@ -17,9 +17,10 @@ KNOWLEDGE_DIR = (
     Path(__file__).resolve().parent.parent.parent / "pentk_web" / "knowledge"
 ).resolve()
 
-# allowed slug shape: lowercase alnum + dash/underscore, max 64 chars.
-# does NOT permit "/" — keeps things flat for v1.
-KEY_RE = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
+# Permits at most ONE "/" so flat slugs (nmap) and one-level nested slugs
+# (services/port-22) both work. Path traversal is double-guarded by the
+# Path.resolve().relative_to(KNOWLEDGE_DIR) check below.
+KEY_RE = re.compile(r"^[a-z][a-z0-9_-]{0,63}(/[a-z][a-z0-9_-]{0,63})?$")
 
 ALLOWED_TAGS = [
     "h1", "h2", "h3", "h4", "p", "ul", "ol", "li", "strong", "em",
@@ -46,7 +47,7 @@ def _title_from_md(text: str, default: str) -> str:
     return default
 
 
-@router.get("/knowledge/{key}", response_model=KnowledgeOut)
+@router.get("/knowledge/{key:path}", response_model=KnowledgeOut)
 def get_knowledge(key: str) -> KnowledgeOut:
     if not KEY_RE.match(key):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "invalid key")
