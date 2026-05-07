@@ -9,8 +9,6 @@
 const NMAP_RULES = [
   // Critical — known-bad on default ports
   { match: f => f.data.port === 23,    severity: "critical", reason: "Telnet — credentials sent in cleartext. Don't use; switch to SSH." },
-  { match: f => f.data.port === 21 && !(f.data.product || "").toLowerCase().includes("tls"),
-                                       severity: "critical", reason: "FTP — credentials sent in cleartext unless TLS is enforced. Often anonymous-login by default." },
   { match: f => [512, 513, 514].includes(f.data.port),
                                        severity: "critical", reason: "rsh / rlogin / rexec — legacy r-services, no encryption, no auth on common configs. Should not exist on a modern host." },
   { match: f => f.data.port === 6379,  severity: "critical", reason: "Redis — often unauthenticated by default. RCE via CONFIG SET dir + dbfilename." },
@@ -22,6 +20,8 @@ const NMAP_RULES = [
                                        severity: "critical", reason: "vsftpd 2.3.4 — backdoored release. Smile-face login triggers shell on port 6200." },
 
   // Warning — possibly bad / needs investigation
+  { match: f => f.data.port === 21,
+                                       severity: "warning", reason: "FTP — verify TLS is enforced (often plaintext by default; many servers also allow anonymous login). Test with: ftp -p target." },
   { match: f => f.data.port === 22,    severity: "warning",  reason: "SSH — fine if patched and using keys. Try default creds (root/root, admin/admin) and brute-force resistance." },
   { match: f => f.data.port === 3389,  severity: "warning",  reason: "RDP — historic bluekeep / DejaBlue CVEs. Check version + NLA setting." },
   { match: f => [137, 138, 139].includes(f.data.port),
@@ -76,7 +76,7 @@ const FFUF_PATH_PATTERNS = {
   ],
 };
 
-window.suggestNextSteps = function(finding) {
+window.suggestNextSteps = function(finding, targetHost) {
   // Returns an array of {label, tab, prefill: {field: value}}
   // Empty array if no suggestion.
   if (finding.kind !== "open_port") return [];
@@ -85,7 +85,7 @@ window.suggestNextSteps = function(finding) {
 
   // HTTP / HTTPS ports → recon the web app
   if ([80, 8080, 8000, 8888].includes(d.port)) {
-    const baseUrl = `http://TARGET:${d.port}`;
+    const baseUrl = `http://__PENTK_TARGET__:${d.port}`;
     steps.push({
       label: "Fingerprint with whatweb",
       tab: "whatweb",
@@ -98,7 +98,7 @@ window.suggestNextSteps = function(finding) {
     });
   }
   if ([443, 8443].includes(d.port)) {
-    const baseUrl = `https://TARGET:${d.port}`;
+    const baseUrl = `https://__PENTK_TARGET__:${d.port}`;
     steps.push({
       label: "Fingerprint with whatweb",
       tab: "whatweb",
@@ -114,13 +114,16 @@ window.suggestNextSteps = function(finding) {
   // SMB → suggest gobuster vhost? Actually no — SMB is its own beast
   // we don't have an SMB tool. Skip for now.
 
-  // DNS → subfinder
+  // DNS → subfinder, but only if target looks like a domain (not bare IP)
   if (d.port === 53) {
-    steps.push({
-      label: "Find subdomains via OSINT",
-      tab: "subfinder",
-      prefill: { domain: "TARGET" }
-    });
+    const looksLikeIP = targetHost && /^[0-9.]+$|^[0-9a-f:]+$/i.test(targetHost);
+    if (!looksLikeIP) {
+      steps.push({
+        label: "Find subdomains via OSINT",
+        tab: "subfinder",
+        prefill: { domain: "__PENTK_TARGET__" }
+      });
+    }
   }
 
   return steps;

@@ -454,17 +454,18 @@ function renderNmapFindings(findings, containerEl) {
     return;
   }
   // Resolve target host: use the table's data-target attribute set by the form on submit.
-  const targetHost = containerEl.dataset.target || "TARGET";
+  const targetHost = containerEl.dataset.target || "__PENTK_TARGET__";
   const rows = findings.map(f => {
     const d = f.data;
     const svc = [d.service_name, d.product, d.version].filter(Boolean).join(" ");
     const cls = window.classifyNmapFinding ? window.classifyNmapFinding(f) : null;
     const rowClass = cls ? severityRowClass(cls.severity) : "border-t";
-    const steps = window.suggestNextSteps ? window.suggestNextSteps(f) : [];
+    const steps = window.suggestNextSteps ? window.suggestNextSteps(f, targetHost) : [];
     const stepsHtml = steps.length ? steps.map(s => {
-      const prefillJson = JSON.stringify(s.prefill).replace(/"/g, "&quot;");
-      const prefillResolved = prefillJson.replace(/TARGET/g, targetHost);
-      return `<button class="next-step-btn inline-block mt-1 mr-1 text-xs bg-slate-700 text-white px-2 py-1 rounded" data-tab="${escapeHtml(s.tab)}" data-prefill="${prefillResolved}">→ ${escapeHtml(s.label)}</button>`;
+      // Substitute placeholder first (in raw JSON), then HTML-escape the whole attribute.
+      const prefillJson = JSON.stringify(s.prefill).replace(/__PENTK_TARGET__/g, targetHost);
+      const prefillEscaped = prefillJson.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+      return `<button class="next-step-btn inline-block mt-1 mr-1 text-xs bg-slate-700 text-white px-2 py-1 rounded" data-tab="${escapeHtml(s.tab)}" data-prefill="${prefillEscaped}">→ ${escapeHtml(s.label)}</button>`;
     }).join("") : "";
     const reasonCell = cls
       ? `<td class="px-2 py-1 text-xs ${severityTextClass(cls.severity)}"><div><span class="font-semibold uppercase mr-1">${escapeHtml(cls.severity)}</span>${escapeHtml(cls.reason)}</div>${stepsHtml}</td>`
@@ -739,6 +740,11 @@ function _initBeginnerMode() {
   document.documentElement.dataset.beginnerMode = String(enabled);
   checkbox.addEventListener("change", (ev) => {
     setBeginnerMode(ev.target.checked);
+    // If they just turned beginner mode ON, expand the active tab's panel.
+    if (ev.target.checked) {
+      const activeBtn = $(".tab-btn.bg-slate-200");
+      if (activeBtn) _maybeAutoExpandTeachingPanel(activeBtn.dataset.tab);
+    }
   });
 }
 _initBeginnerMode();
