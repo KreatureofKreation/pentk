@@ -1,6 +1,6 @@
 # pentk
 
-A beginner-friendly pen-test learning toolkit. Mobile-first web GUI, runs on Windows + WSL2 (or any Linux), accessible from a phone over Tailscale or WireGuard. Defaults to Tor for proxied scans; can be pointed at any SOCKS5 provider.
+A beginner-friendly pen-test learning toolkit. Mobile-first web GUI. Designed to run on a Linux box (your home server, a VPS, a Raspberry Pi, or a WSL2 distro) and be reached from your laptop or phone over WireGuard or Tailscale. Defaults to Tor for proxied scans; can be pointed at any SOCKS5 provider.
 
 > ⚠️ **Targets must be your own.** This toolkit ships safety guards (RFC1918 callback validation, public-IP target confirmation prompts) but ultimately the operator is responsible for scoping. Scan only systems you own or have written authorization for.
 
@@ -36,7 +36,69 @@ See the design spec at [docs/superpowers/specs/2026-04-25-pentk-design.md](docs/
 - Public-IP targets prompt for explicit confirmation
 - LHOST checked against RFC1918 / loopback / Tailscale ranges before a payload is rendered
 
-## Quickstart — total beginner path (Windows + WSL2)
+---
+
+## Quickstart — Docker on a Linux server (recommended)
+
+This is the path you want if you don't have WSL or virtualisation available on your laptop. pentk runs as a container on your home server; you reach it from any device on your WireGuard/Tailscale tunnel via a browser. No local install required on the laptop.
+
+**Prerequisites on the server:**
+- Ubuntu/Debian/etc. with `docker` + `docker compose` plugin
+- WireGuard (or Tailscale) up, with your other devices peered in
+- Your WG interface IP (e.g. `10.0.0.1` on `wg0`)
+
+### Steps
+
+```bash
+# 1. Clone on the server.
+git clone https://github.com/KreatureofKreation/pentk.git
+cd pentk
+
+# 2. Tell compose which UID/GID owns ./data so volume perms match.
+echo "PENTK_UID=$(id -u)" > .env.compose
+echo "PENTK_GID=$(id -g)" >> .env.compose
+
+# 3. Edit docker-compose.yml — change the ports: line to your WG IP.
+#    Default:  - "127.0.0.1:8000:8000"
+#    Change:   - "10.0.0.1:8000:8000"     (use YOUR wg interface IP)
+$EDITOR docker-compose.yml
+
+# 4. Build + start.
+mkdir -p data
+docker compose --env-file .env.compose up -d --build
+
+# 5. Tail logs until you see "Uvicorn running on http://0.0.0.0:8000".
+docker compose logs -f pentk
+
+# 6. Verify the bind is WG-only, never 0.0.0.0.
+ss -tlnp | grep 8000
+
+# 7. Sanity-check container deps.
+docker compose exec pentk pentk doctor
+```
+
+From any peer on the tunnel (phone, laptop), open `http://10.0.0.1:8000` (substitute your WG IP).
+
+**For listener callbacks**, expose the LPORT through Docker on the WG interface too — see [docs/deploy-mediaserver.md](docs/deploy-mediaserver.md) §"Reverse-shell listeners."
+
+Full hardening checklist + WG setup walkthrough (if you don't already have a tunnel) in [docs/deploy-mediaserver.md](docs/deploy-mediaserver.md).
+
+## Your first scan (no external targets)
+
+Inside the GUI:
+
+1. **Engagements** tab → name it `lab-1` → click `+ New`. The active-engagement dropdown in the header auto-fills.
+2. **Run nmap** tab → target `127.0.0.1`, ports `8000`. Origin = Direct (Tor on localhost is silly). Click Run. You should see one open port (the container's own uvicorn).
+3. **Glossary** tab → scroll the "Workflow at a glance" card; every step links to the relevant tab.
+4. Open the **What does X do?** panel on every tab — beginners benefit from reading those before clicking Run.
+
+When you want a real target, the teaching panels list two trustworthy ones (`scanme.nmap.org` for nmap, `example.com` / `hackerone.com` for the web tools) plus links to free CTF labs (HackTheBox Starting Point, TryHackMe).
+
+---
+
+## Optional: local dev on WSL2 Ubuntu
+
+Use this only if you want to hack on pentk's source from a Windows laptop (instead of editing on the server over SSH). Requires hardware virtualisation enabled in BIOS.
 
 ### 1. Install WSL Ubuntu
 
@@ -48,9 +110,7 @@ wsl --install -d Ubuntu-24.04
 
 Reboot when prompted. After reboot Ubuntu finishes setting itself up — pick a username and password when it asks.
 
-### 2. Install pentk's system dependencies
-
-Inside Ubuntu (open the "Ubuntu" app from your Start menu):
+### 2. Install system dependencies inside Ubuntu
 
 ```bash
 sudo apt update
@@ -59,20 +119,13 @@ sudo apt install -y \
     nmap proxychains4 ffuf gobuster whatweb seclists \
     metasploit-framework socat tor git curl
 
-# Start the Tor daemon (the default proxy) and make it auto-start on boot.
 sudo systemctl enable --now tor
 
-# (Optional) subfinder — apt's package is old; install the upstream build:
+# (Optional) subfinder — apt package is old; install upstream:
 go install -v github.com/projectdiscovery/subfinder/v2/cmd/subfinder@latest
-# subfinder needs no API keys for basic use; populate ~/.config/subfinder/provider-config.yaml
-# later if you want richer passive sources.
-
-# (Optional) Tailscale — auto-fills LHOST and lets your phone reach the GUI.
-curl -fsSL https://tailscale.com/install.sh | sh
-sudo tailscale up
 ```
 
-### 3. Clone + set up the project
+### 3. Clone + venv + run
 
 ```bash
 mkdir -p ~/projects && cd ~/projects
@@ -83,49 +136,19 @@ python3.11 -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev]"
 
-# Copy the env template (leave it empty if you're sticking with Tor).
-cp .env.example .env
-
-# Create ~/.pentk/ and copy bundled wordlists.
+cp .env.example .env       # leave empty for Tor; fill creds only for paid SOCKS
 pentk init
-```
-
-### 4. Sanity-check the install
-
-```bash
-pentk doctor
-```
-
-Each missing tool prints the apt or go install one-liner. Required: `nmap` and `tor`. Required also: a reachable proxy socket — `pentk doctor` will tell you if Tor isn't listening on `127.0.0.1:9050`.
-
-### 5. Start the server
-
-```bash
+pentk doctor               # verify deps + Tor reachability
 pentk serve --host 0.0.0.0 --port 8000
 ```
 
-Then visit:
-- Same machine: <http://127.0.0.1:8000>
-- Phone on the same Tailscale net: `http://<your-windows-tailscale-ip>:8000`
+Then visit <http://127.0.0.1:8000>.
 
-### 6. (Windows only) Use the one-click launcher
+### 4. One-click launcher (Windows)
 
-If you're back at this from a fresh Windows boot, double-click **`start-pentk.bat`** in the repo root. It opens a WSL window, runs `pentk doctor`, starts the server, and opens your browser. Edit the env vars at the top of the .bat if your distro name or project path differ from the defaults (`Ubuntu-24.04` / `~/projects/pentk`).
+Double-click **`start-pentk.bat`** in the repo root. Opens a WSL window, runs `pentk doctor`, starts the server, and opens the browser. Env vars at the top of the .bat let you change the distro name or project path.
 
-## Your first scan (no external targets)
-
-Inside the GUI:
-
-1. **Engagements** tab → name it `lab-1` → click `+ New`. The active-engagement dropdown in the header auto-fills.
-2. **Run nmap** tab → target `127.0.0.1`, ports `8000`. Origin = Direct (Tor on localhost is silly). Click Run. You should see one open port (the toolkit's own uvicorn).
-3. **Glossary** tab → scroll the "Workflow at a glance" card; every step links to the relevant tab.
-4. Open the **What does X do?** panel on every tab — beginners benefit from reading those before clicking Run.
-
-When you want a real target, the teaching panels list two trustworthy ones (`scanme.nmap.org` for nmap, `example.com` / `hackerone.com` for the web tools) plus links to free CTF labs (HackTheBox Starting Point, TryHackMe).
-
-## Running the toolkit on a media server (Docker + WireGuard)
-
-See [docs/deploy-mediaserver.md](docs/deploy-mediaserver.md) for the supported deploy: a non-root Docker container behind a WireGuard tunnel, reachable only from your devices.
+---
 
 ## Tests
 

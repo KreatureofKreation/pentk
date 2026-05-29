@@ -26,6 +26,8 @@ This is the supported deploy for hosting pentk on a Linux box (Unraid / Debian /
 
 ## Step 1 — install WireGuard on the media server
 
+> **Skip this step if WireGuard is already running on the server.** Jump straight to Step 2 and use your existing WG interface IP (find it with `ip -br addr show wg0`).
+
 Debian/Ubuntu:
 
 ```bash
