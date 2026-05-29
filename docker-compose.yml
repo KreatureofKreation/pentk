@@ -1,0 +1,40 @@
+# pentk media-server deploy.
+#
+# IMPORTANT — bind on WireGuard only.
+# The default `ports:` mapping below binds 8000 to 127.0.0.1, which means the
+# GUI is only reachable from the host itself. Change `127.0.0.1` to your
+# WireGuard interface IP (e.g. `10.0.0.1`) once WG is up so the rest of your
+# tunnel can reach it. Never bind on `0.0.0.0` on a media server that has
+# any kind of public exposure — pentk has no auth layer of its own.
+
+services:
+  pentk:
+    build:
+      context: .
+      args:
+        # Match the host UID/GID that owns ./data so volume permissions work.
+        PENTK_UID: "${PENTK_UID:-1000}"
+        PENTK_GID: "${PENTK_GID:-1000}"
+    image: pentk:local
+    container_name: pentk
+    restart: unless-stopped
+    ports:
+      # Change "127.0.0.1" to your WireGuard host IP. Keep 8000 on both sides.
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./data:/data
+    environment:
+      PENTK_HOME: /data
+      # Uncomment + set if you want pentk to proxy through an external SOCKS
+      # provider instead of the container-local Tor:
+      # PENTK_PROXY_USER: ""
+      # PENTK_PROXY_PASS: ""
+    # No `cap_add` and no `--privileged`. Nmap's TCP-connect mode does not
+    # need raw sockets; if you ever want SYN scan (-sS) you'd need CAP_NET_RAW
+    # here, but pentk's wrapper deliberately stays on -sT for safer defaults.
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
