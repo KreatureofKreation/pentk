@@ -15,8 +15,8 @@ def tmp_home(tmp_path, monkeypatch):
 def test_load_config_creates_defaults(tmp_home):
     cfg = load_config()
     assert (tmp_home / "config.toml").exists()
-    assert cfg.proxy_host == "us-001.socks5.privadovpn.net"
-    assert cfg.proxy_port == 1080
+    assert cfg.proxy_host == "127.0.0.1"
+    assert cfg.proxy_port == 9050
     assert cfg.default_egress == "privado"
     assert cfg.beginner_mode is True
 

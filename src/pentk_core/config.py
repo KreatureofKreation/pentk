@@ -15,11 +15,18 @@ DEFAULT_CONFIG_TOML = '''# pentk configuration. Generated on first run.
 # Restart pentk after editing.
 
 [proxy]
-host = "us-001.socks5.privadovpn.net"
-port = 1080
+# Default: Tor SOCKS5 on localhost. Install with `sudo apt install tor` and
+# start with `sudo systemctl start tor`. Tor doesn't need a username/password.
+#
+# Swap to an authenticated SOCKS5 provider (PrivadoVPN, Mullvad, IVPN, etc.)
+# by changing host/port here AND setting PENTK_PROXY_USER / PENTK_PROXY_PASS
+# in .env. The egress dropdown in the GUI is labeled "Tor / SOCKS5" but works
+# against whatever proxy you configure here.
+host = "127.0.0.1"
+port = 9050
 
 [defaults]
-egress = "privado"        # "privado" or "direct"
+egress = "privado"        # "privado" (use [proxy] above) or "direct"
 beginner_mode = true
 nmap_timing = "T2"        # T0..T5 (T2 = polite/quiet)
 ffuf_threads = 50
@@ -79,8 +86,8 @@ def load_config() -> Config:
 
     return Config(
         home=home,
-        proxy_host=proxy.get("host", "us-001.socks5.privadovpn.net"),
-        proxy_port=int(proxy.get("port", 1080)),
+        proxy_host=proxy.get("host", "127.0.0.1"),
+        proxy_port=int(proxy.get("port", 9050)),
         proxy_user=os.environ.get("PENTK_PROXY_USER"),
         proxy_pass=os.environ.get("PENTK_PROXY_PASS"),
         default_egress=defaults.get("egress", "privado"),
