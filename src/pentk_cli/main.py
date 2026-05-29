@@ -1,10 +1,14 @@
-"""pentk CLI: `pentk init` and `pentk serve`."""
+"""pentk CLI: `pentk init`, `pentk serve`, `pentk doctor`."""
 from __future__ import annotations
 
 import argparse
 import os
+import shutil
+import socket
 import sys
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Callable
 
 
 def cmd_init(_args: argparse.Namespace) -> int:
@@ -37,6 +41,106 @@ def cmd_serve(args: argparse.Namespace) -> int:
     return 0
 
 
+@dataclass(frozen=True)
+class _ToolCheck:
+    name: str
+    required: bool
+    install_hint: str
+    summary: str
+
+
+# Order = print order. Required items must be present for the toolkit's core
+# flow (egress check, nmap scan) to work. Recommended items unlock individual
+# tabs in the GUI; pentk still serves without them but those tabs will error.
+_TOOLS: tuple[_ToolCheck, ...] = (
+    _ToolCheck("nmap", True, "sudo apt install nmap", "port + service scanner (core)"),
+    _ToolCheck("tor", True, "sudo apt install tor && sudo systemctl start tor",
+               "SOCKS5 proxy daemon (default egress)"),
+    _ToolCheck("ffuf", False, "sudo apt install ffuf", "web path / parameter fuzzer"),
+    _ToolCheck("gobuster", False, "sudo apt install gobuster",
+               "dir / dns / vhost brute-forcer"),
+    _ToolCheck("whatweb", False, "sudo apt install whatweb", "web fingerprinter"),
+    _ToolCheck("subfinder", False,
+               "go install -v github.com/projectdiscovery/subfinder/v2/cmd/subfinder@latest",
+               "passive subdomain OSINT"),
+    _ToolCheck("msfvenom", False, "sudo apt install metasploit-framework",
+               "binary payload generator"),
+    _ToolCheck("socat", False, "sudo apt install socat", "PTY listener backend"),
+    _ToolCheck("proxychains4", False, "sudo apt install proxychains4",
+               "fallback proxy wrapper (whatweb)"),
+)
+
+
+def _check_proxy_reachable(host: str, port: int, *, timeout: float = 2.0,
+                           _connector: Callable | None = None) -> bool:
+    """Open a TCP socket to (host, port) and close immediately. Returns True on success."""
+    connect = _connector or socket.create_connection
+    try:
+        s = connect((host, port), timeout)
+    except OSError:
+        return False
+    try:
+        s.close()
+    except OSError:
+        pass
+    return True
+
+
+def cmd_doctor(_args: argparse.Namespace) -> int:
+    """Check that external dependencies are installed and the proxy is reachable.
+
+    Exit code = number of REQUIRED items missing. 0 = healthy enough to scan.
+    """
+    from pentk_core.config import load_config
+
+    cfg = load_config()
+    missing_required = 0
+    missing_recommended = 0
+
+    print(f"pentk doctor — checking external dependencies")
+    print(f"  PENTK_HOME    : {cfg.home}")
+    print(f"  proxy config  : socks5://{cfg.proxy_host}:{cfg.proxy_port}")
+    print()
+
+    name_width = max(len(t.name) for t in _TOOLS)
+    for tool in _TOOLS:
+        path = shutil.which(tool.name)
+        if path:
+            mark, status = "OK ", f"found at {path}"
+        else:
+            if tool.required:
+                mark, status = "MISS", f"MISSING (required) — install: {tool.install_hint}"
+                missing_required += 1
+            else:
+                mark, status = "miss", f"missing (optional) — install: {tool.install_hint}"
+                missing_recommended += 1
+        print(f"  [{mark}] {tool.name:<{name_width}}  {status}")
+        if not path:
+            print(f"         {' ' * name_width}  → {tool.summary}")
+
+    print()
+    print(f"  [check] proxy socket {cfg.proxy_host}:{cfg.proxy_port}")
+    if _check_proxy_reachable(cfg.proxy_host, cfg.proxy_port):
+        print(f"         reachable. Egress check should pass.")
+    else:
+        print(f"         UNREACHABLE. If using Tor, run: sudo systemctl start tor")
+        print(f"         If using a remote SOCKS provider, check host/port in"
+              f" {cfg.home / 'config.toml'}.")
+        if cfg.proxy_host in ("127.0.0.1", "localhost", "::1"):
+            missing_required += 1
+
+    print()
+    if missing_required == 0 and missing_recommended == 0:
+        print("All checks passed. You're ready: pentk serve --host 0.0.0.0 --port 8000")
+    elif missing_required == 0:
+        print(f"Core dependencies present ({missing_recommended} optional missing).")
+        print("Some tabs in the GUI will error until you install the optional tools.")
+    else:
+        print(f"{missing_required} required item(s) missing. Install them, then re-run"
+              f" `pentk doctor`.")
+    return missing_required
+
+
 def cli(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="pentk", description="Beginner-friendly pen-test toolkit")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -46,10 +150,16 @@ def cli(argv: list[str] | None = None) -> int:
 
     p_serve = sub.add_parser("serve", help="Run the web server")
     p_serve.add_argument("--host", default="127.0.0.1",
-                         help="Bind host. Use your Tailscale IP to expose to phone.")
+                         help="Bind host. Use your Tailscale or WireGuard IP to expose to phone.")
     p_serve.add_argument("--port", type=int, default=8000)
     p_serve.add_argument("--reload", action="store_true", help="Auto-reload on file change (dev)")
     p_serve.set_defaults(func=cmd_serve)
+
+    p_doctor = sub.add_parser(
+        "doctor",
+        help="Check external dependencies and proxy reachability.",
+    )
+    p_doctor.set_defaults(func=cmd_doctor)
 
     args = parser.parse_args(argv)
     return args.func(args)
