@@ -239,6 +239,105 @@ $("#scan-form").addEventListener("submit", async (ev) => {
   attachWS(scan.id, out, "scan-status");
 });
 
+// --- nmap port-scope toggle + ETA ----------------------------------------
+// Count ports in a spec like "22,80,443" or "1-1000". Blank → 1000 (nmap's
+// top-1000 default). Returns null if the spec can't be parsed.
+function countPorts(spec) {
+  if (!spec || !spec.trim()) return 1000;
+  let total = 0;
+  for (const part of spec.split(",")) {
+    const p = part.trim();
+    if (!p) continue;
+    const m = p.match(/^(\d+)-(\d+)$/);
+    if (m) {
+      total += Math.max(0, (+m[2]) - (+m[1]) + 1);
+    } else if (/^\d+$/.test(p)) {
+      total += 1;
+    } else {
+      return null;
+    }
+  }
+  return total || 1000;
+}
+
+// Range strings indexed [timing][bucket]; bucket = tiny/small/medium/large.
+const _ETA_TABLE = {
+  T0: ["1–5 min", "30+ min", "hours", "many hours"],
+  T1: ["30–90 s", "15–40 min", "1–2 h", "hours"],
+  T2: ["20–60 s", "1–3 min", "20–40 min", "1–2 h"],
+  T3: ["5–15 s", "20–40 s", "5–15 min", "10–30 min"],
+  T4: ["3–10 s", "10–30 s", "2–8 min", "3–10 min"],
+  T5: ["2–6 s", "5–15 s", "1–5 min", "2–6 min"],
+};
+
+function _bucketIndex(count) {
+  if (count <= 200) return 0;
+  if (count <= 2000) return 1;
+  if (count <= 15000) return 2;
+  return 3;
+}
+
+// Human-readable estimate. egress !== "direct" means proxied (Tor).
+function estimateScanTime(portCount, timing, egress) {
+  if (portCount === null) return "Estimated: depends on your port list";
+  const row = _ETA_TABLE[timing] || _ETA_TABLE.T3;
+  const idx = _bucketIndex(portCount);
+  const proxied = egress !== "direct";
+  if (proxied && idx === 3) {
+    return "⚠ hours over Tor — avoid; use Direct on your own lab";
+  }
+  const warn = proxied ? " · via Tor: several× slower" : "";
+  return `⏱ Estimated: ~${row[idx]}${warn}`;
+}
+
+(function wireScanScope() {
+  const portsInput = $('#scan-form input[name="ports"]');
+  const timingSel = $('#scan-form select[name="timing"]');
+  const egressSel = $('#scan-form select[name="egress"]');
+  const etaEl = $("#scan-eta");
+  const scopeBtns = $$("#scan-scope .scope-btn");
+  if (!portsInput || !etaEl || scopeBtns.length === 0) return;
+
+  let scope = "top"; // "top" | "all" | "custom"
+
+  function updateEta() {
+    const count = scope === "top" ? 1000
+                : scope === "all" ? 65535
+                : countPorts(portsInput.value);
+    const timing = timingSel ? timingSel.value : "T2";
+    const egress = egressSel ? egressSel.value : "privado";
+    const scopeLabel = scope === "top" ? "top 1000" : scope === "all" ? "all ports" : "custom";
+    const originLabel = egress === "direct" ? "direct" : "Tor";
+    etaEl.textContent = `${estimateScanTime(count, timing, egress)} · ${scopeLabel}, ${timing}, ${originLabel}`;
+  }
+
+  function applyScope(next) {
+    scope = next;
+    scopeBtns.forEach(b => b.classList.toggle("bg-slate-200", b.dataset.scope === scope));
+    if (scope === "top") {
+      portsInput.value = "";
+      portsInput.disabled = true;
+      portsInput.classList.add("opacity-60", "bg-slate-100");
+    } else if (scope === "all") {
+      portsInput.value = "1-65535";
+      portsInput.disabled = true;
+      portsInput.classList.add("opacity-60", "bg-slate-100");
+    } else {
+      portsInput.disabled = false;
+      portsInput.classList.remove("opacity-60", "bg-slate-100");
+      portsInput.focus();
+    }
+    updateEta();
+  }
+
+  scopeBtns.forEach(b => b.addEventListener("click", () => applyScope(b.dataset.scope)));
+  if (timingSel) timingSel.addEventListener("change", updateEta);
+  if (egressSel) egressSel.addEventListener("change", updateEta);
+  portsInput.addEventListener("input", () => { if (scope === "custom") updateEta(); });
+
+  applyScope("top");
+})();
+
 function attachWS(scanId, outEl = null, statusElId = "scan-status") {
   const proto = location.protocol === "https:" ? "wss" : "ws";
   const ws = new WebSocket(`${proto}://${location.host}/ws/scans/${scanId}`);
