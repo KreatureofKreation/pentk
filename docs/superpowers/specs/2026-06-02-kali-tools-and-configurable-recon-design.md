@@ -26,7 +26,7 @@ Non-goals: interactive/destructive tools (sqlmap, hydra). No backend orchestrati
 
 ## Dockerfile changes
 
-Add the five packages to the core apt install line: `exploitdb wafw00f httpx-toolkit nikto nuclei`. (All in the Kali repo already used.)
+Add all five packages to the core apt install line: `exploitdb wafw00f httpx-toolkit nikto nuclei`. (All in the Kali repo already used.) `exploitdb` adds ~1.7 GB of exploit files; included unconditionally per the operator's call (disk is available).
 
 After `USER pentk` (so templates land in /home/pentk and the image carries them), add:
 ```dockerfile
@@ -136,7 +136,7 @@ Backend suite must stay green: `pentk test`.
 
 ## Risks
 
-- **Image weight + build time:** exploitdb (~1.7 GB of exploit files!) + nuclei templates add significant size. exploitdb is the big one. Mitigation: accept it (the box has disk) but call it out; a future `INSTALL_EXPLOITDB` build arg could gate it like metasploit. For v1, include it (the user asked for searchsploit).
+- **Image weight + build time:** exploitdb (~1.7 GB of exploit files) + nuclei templates add significant size. Included unconditionally per the operator's call (disk available). A future `INSTALL_EXPLOITDB` build arg could gate it like metasploit if image size ever matters.
 - **nuclei first-run templates:** baked at build; if the build-time fetch fails (`|| true`), the first nuclei scan re-downloads (slow, needs egress). Documented.
 - **Tor + nuclei/nikto:** very slow over proxychains; default-off in chain mitigates. Standalone users warned in the teaching panel.
 - **Auto-recon runtime:** with nuclei+nikto enabled on several web URLs, a run can take many minutes. The per-stage progress bars keep it legible; defaults keep the common run fast.
