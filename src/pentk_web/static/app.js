@@ -517,6 +517,17 @@ wireToolForm("nikto", "nikto-form", "nikto-status", "nikto-output", "nikto-cmd-p
   outputDetailsId: "nikto-output-details",
 });
 
+wireToolForm("nuclei", "nuclei-form", "nuclei-status", "nuclei-output", "nuclei-cmd-preview", (f) => ({
+  engagement_id: activeEngagementId(),
+  tool: "nuclei",
+  egress: f.egress.value,
+  args: { target: f.target.value.trim(), severity: f.severity.value },
+}), {
+  findingsContainerId: "nuclei-findings",
+  findingsRenderer: reconRenderFindings,
+  outputDetailsId: "nuclei-output-details",
+});
+
 wireToolForm("revshell", "revshell-form", "revshell-status", "revshell-output", "revshell-cmd-preview", (f) => ({
   engagement_id: activeEngagementId(),
   tool: "revshell",

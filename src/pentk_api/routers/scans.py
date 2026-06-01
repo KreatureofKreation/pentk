@@ -26,6 +26,7 @@ from pentk_runner.tools.listener import ListenerArgs, ListenerWrapper
 from pentk_runner.tools.msfvenom import MsfvenomArgs, MsfvenomWrapper
 from pentk_runner.tools.nikto import NiktoArgs, NiktoWrapper
 from pentk_runner.tools.nmap import NmapArgs, NmapWrapper
+from pentk_runner.tools.nuclei import NucleiArgs, NucleiWrapper
 from pentk_runner.tools.revshell import RevshellArgs, RevshellWrapper
 from pentk_runner.tools.searchsploit import SearchsploitArgs, SearchsploitWrapper
 from pentk_runner.tools.subfinder import SubfinderArgs, SubfinderWrapper
@@ -48,6 +49,7 @@ WRAPPERS = {
     "wafw00f": Wafw00fWrapper(),
     "httpx": HttpxWrapper(),
     "nikto": NiktoWrapper(),
+    "nuclei": NucleiWrapper(),
 }
 
 # In-process registry of subscriber queues, keyed by scan_id.
@@ -75,6 +77,7 @@ _ARGS_BUILDERS = {
     "wafw00f": Wafw00fArgs,
     "httpx": HttpxArgs,
     "nikto": NiktoArgs,
+    "nuclei": NucleiArgs,
 }
 
 

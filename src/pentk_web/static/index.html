@@ -629,6 +629,55 @@
       </details>
     </section>
 
+    <!-- nuclei -->
+    <section data-pane="nuclei" class="hidden space-y-3">
+      <h2 class="text-xl font-semibold">nuclei</h2>
+      <details class="bg-amber-50 border border-amber-200 rounded p-3 text-sm">
+        <summary class="font-medium cursor-pointer py-2">What does nuclei do?</summary>
+        <h4 class="font-semibold mt-3 mb-1">What it does</h4>
+        <p>Runs a large community library of vulnerability "templates" against a target and reports which ones match — CVEs, misconfigurations, exposed panels, default creds, and more.</p>
+        <h4 class="font-semibold mt-3 mb-1">When to use it</h4>
+        <p>After you know a web app is up (whatweb/httpx). It's the closest thing here to an automated vuln scanner. Loud + slow; tune severity to keep the noise down.</p>
+        <h4 class="font-semibold mt-3 mb-1">Reading the output</h4>
+        <ul class="list-disc list-inside space-y-1">
+          <li>Each row: <code>[severity] template-name — where it matched</code>.</li>
+          <li>Start with high/critical. Lots of info/low findings are normal and mostly harmless.</li>
+        </ul>
+        <h4 class="font-semibold mt-3 mb-1">Try this first</h4>
+        <div class="space-y-2"><p><span class="font-medium">Local:</span> <code>http://dvwa</code>, severity "Medium+", Direct.</p></div>
+      </details>
+      <form id="nuclei-form" class="space-y-2">
+        <label class="block text-sm">
+          <span class="font-medium">Target URL</span>
+          <input name="target" required placeholder="http://10.0.0.5" class="block border rounded px-2 py-1 w-full font-mono">
+          <span class="text-xs text-slate-500 block mt-0.5">Full URL. Loud scan — own/authorized targets only.</span>
+        </label>
+        <label class="block text-sm">
+          <span class="font-medium">Severity</span>
+          <select name="severity" class="block border rounded px-2 py-1 w-full">
+            <option value="medium,high,critical" selected>Medium+ (recommended)</option>
+            <option value="high,critical">High + Critical only</option>
+            <option value="info,low,medium,high,critical">All severities (noisy)</option>
+          </select>
+        </label>
+        <label class="block text-sm">
+          <span class="font-medium">Origin</span>
+          <select name="egress" class="block border rounded px-2 py-1 w-full">
+            <option value="privado" selected>Tor / SOCKS5 (slow)</option>
+            <option value="direct">Direct</option>
+          </select>
+        </label>
+        <div id="nuclei-cmd-preview" class="hidden bg-slate-900 text-slate-100 font-mono text-xs p-2 rounded"></div>
+        <button class="bg-green-600 text-white px-3 py-2 rounded">Run nuclei</button>
+      </form>
+      <div id="nuclei-status" class="hidden border rounded p-3 bg-white"></div>
+      <div id="nuclei-findings" class="hidden"></div>
+      <details class="hidden" id="nuclei-output-details">
+        <summary class="text-sm cursor-pointer text-slate-600">Raw nuclei JSONL (advanced)</summary>
+        <pre id="nuclei-output" class="term mt-2"></pre>
+      </details>
+    </section>
+
     <!-- Generate revshell -->
     <section data-pane="revshell" class="hidden space-y-3">
       <h2 class="text-xl font-semibold">Generate reverse-shell payload</h2>
