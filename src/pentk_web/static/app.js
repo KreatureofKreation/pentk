@@ -813,7 +813,7 @@ $("#learn-close").addEventListener("click", () => {
 
 // --- auto-recon ----------------------------------------------------------
 const RECON_WEB_PORTS = new Set([80, 443, 8000, 8080, 8443, 8888]);
-const RECON_DEFAULT_WORDLIST = "/data/wordlists/common.txt";
+const RECON_DEFAULT_WORDLIST = "/usr/share/seclists/Discovery/Web-Content/common.txt";
 const RECON_MAX_WEB_URLS = 5;
 
 // POST a scan, watch its WebSocket, resolve once with terminal status +
@@ -991,13 +991,13 @@ async function runReconChain({ target, ports, timing, egress, eid }) {
 
     const fRow = addReconStageRow(`ffuf · ${url}`);
     fRow.start();
-    const ff = await runScanAsync({ engagement_id: eid, tool: "ffuf", egress, args: { target_url: `${url}/FUZZ`, wordlist: RECON_DEFAULT_WORDLIST, extensions: null } });
+    const ff = await runScanAsync({ engagement_id: eid, tool: "ffuf", egress, args: { target_url: `${url}/FUZZ`, wordlist: RECON_DEFAULT_WORDLIST, extensions: "php" } });
     fRow.done(ff.status, ff.findings, "ffuf");
     totalPaths += ff.findings.filter(f => f.kind === "http_endpoint").length;
 
     const gRow = addReconStageRow(`gobuster · ${url}`);
     gRow.start();
-    const gb = await runScanAsync({ engagement_id: eid, tool: "gobuster", egress, args: { mode: "dir", target: `${url}/`, wordlist: RECON_DEFAULT_WORDLIST, extensions: null } });
+    const gb = await runScanAsync({ engagement_id: eid, tool: "gobuster", egress, args: { mode: "dir", target: `${url}/`, wordlist: RECON_DEFAULT_WORDLIST, extensions: "php" } });
     gRow.done(gb.status, gb.findings, "gobuster");
     totalPaths += gb.findings.filter(f => f.kind === "http_endpoint").length;
   }
