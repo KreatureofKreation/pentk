@@ -1009,10 +1009,71 @@ function addReconNote(text) {
   $("#recon-plan").appendChild(note);
 }
 
+// Render the aggregated Findings summary card from all findings collected
+// across the recon chain. Hidden when there's nothing to show.
+function renderReconReport(findings) {
+  const el = $("#recon-report");
+  if (!el) return;
+  if (!findings.length) { el.classList.add("hidden"); el.innerHTML = ""; return; }
+
+  const byKind = (k) => findings.filter(f => f.kind === k);
+  const uniq = (arr) => [...new Set(arr.filter(Boolean))];
+
+  const ports = uniq(byKind("open_port").map(f => {
+    const d = f.data || {};
+    const svc = [d.service_name, d.product, d.version].filter(Boolean).join(" ");
+    return `${d.port}/${d.protocol}${svc ? " " + svc : ""}`;
+  }));
+  const subs = uniq(byKind("subdomain").map(f => f.data && f.data.name));
+  const techs = uniq(byKind("web_technology").map(f => f.data && f.data.plugin));
+  const paths = uniq(byKind("http_endpoint").map(f => (f.data && (f.data.path || f.data.url)) || ""));
+  const wafs = uniq(byKind("waf").filter(f => f.data && f.data.detected).map(f => f.data.name));
+  const exploits = byKind("exploit_ref");
+  const vulns = byKind("vulnerability");
+  const sev = { critical: 0, high: 0, medium: 0, low: 0, info: 0 };
+  for (const v of vulns) {
+    const s = String((v.data && v.data.severity) || "").toLowerCase();
+    if (s in sev) sev[s]++;
+  }
+  const web = byKind("web_finding");
+  const missingHeaders = web.filter(f => /security header missing/i.test((f.data && f.data.message) || "")).length;
+
+  const row = (label, value) =>
+    `<div><span class="font-medium">${label}:</span> ${value}</div>`;
+  const lines = [];
+  lines.push(row(`Open ports (${ports.length})`,
+    `<span class="font-mono text-xs">${ports.map(escapeHtml).join(", ") || "—"}</span>`));
+  if (subs.length) lines.push(row("Subdomains", String(subs.length)));
+  lines.push(row(`Web tech (${techs.length})`, techs.map(escapeHtml).join(", ") || "—"));
+  lines.push(row("Paths found", String(paths.length)));
+  lines.push(row("WAF", wafs.length ? escapeHtml(wafs.join(", ")) : "none detected"));
+  lines.push(row("Exploit refs", String(exploits.length)));
+  const sevParts = ["critical", "high", "medium", "low", "info"]
+    .filter(k => sev[k]).map(k => `${k[0].toUpperCase()}:${sev[k]}`);
+  lines.push(row(`Vulnerabilities (${vulns.length})`, sevParts.join("  ") || "none"));
+  lines.push(row("Web issues (nikto)",
+    `${web.length}${missingHeaders ? ` · ${missingHeaders} missing security headers` : ""}`));
+
+  let exploitList = "";
+  if (exploits.length) {
+    const items = exploits.slice(0, 8).map(f =>
+      `<li class="font-mono text-xs break-all">${escapeHtml(String(f.data.title))} (EDB-${escapeHtml(String(f.data.edb_id))})</li>`
+    ).join("");
+    exploitList = `<details class="mt-1"><summary class="text-xs cursor-pointer text-slate-500">exploit refs</summary><ul class="list-disc list-inside mt-1">${items}</ul></details>`;
+  }
+
+  el.className = "bg-white border-2 border-slate-300 rounded p-3 space-y-1 text-sm";
+  el.innerHTML = `<h3 class="font-semibold text-base mb-1">Findings summary</h3>${lines.join("")}${exploitList}`;
+}
+
 async function runReconChain({ target, ports, timing, egress, eid, stages }) {
   $("#recon-plan").innerHTML = "";
   $("#recon-summary").textContent = "";
+  $("#recon-report").classList.add("hidden");
+  $("#recon-report").innerHTML = "";
   const on = (s) => stages.has(s);
+  const all = [];
+  const collect = (f) => { if (f && f.length) all.push(...f); };
   let totalPorts = 0, totalTechs = 0, totalPaths = 0, totalVulns = 0, totalExploits = 0;
 
   // 1. subfinder — domains only, always direct.
@@ -1020,14 +1081,14 @@ async function runReconChain({ target, ports, timing, egress, eid, stages }) {
     const row = addReconStageRow(`subfinder · ${target}`);
     row.start();
     const res = await runScanAsync({ engagement_id: eid, tool: "subfinder", egress: "direct", args: { domain: target } });
-    row.done(res.status, res.findings, "subfinder");
+    row.done(res.status, res.findings, "subfinder"); collect(res.findings);
   }
 
   // 2. nmap (always).
   const nmapRow = addReconStageRow(`nmap · ${ports || "top 1000"}`);
   nmapRow.start();
   const nmap = await runScanAsync({ engagement_id: eid, tool: "nmap", egress, args: { target, ports: ports || null, timing } });
-  nmapRow.done(nmap.status, nmap.findings, "nmap");
+  nmapRow.done(nmap.status, nmap.findings, "nmap"); collect(nmap.findings);
   totalPorts = nmap.findings.filter(f => f.kind === "open_port").length;
 
   // 3. searchsploit — per unique service+version from nmap (offline, direct).
@@ -1046,7 +1107,7 @@ async function runReconChain({ target, ports, timing, egress, eid, stages }) {
       const row = addReconStageRow(`searchsploit · ${q}`);
       row.start();
       const res = await runScanAsync({ engagement_id: eid, tool: "searchsploit", egress: "direct", args: { query: q } });
-      row.done(res.status, res.findings, "searchsploit");
+      row.done(res.status, res.findings, "searchsploit"); collect(res.findings);
       totalExploits += res.findings.filter(f => f.kind === "exploit_ref").length;
     }
   }
@@ -1059,6 +1120,7 @@ async function runReconChain({ target, ports, timing, egress, eid, stages }) {
   }
   if (urls.length === 0) {
     $("#recon-summary").textContent = `Recon complete · ${totalPorts} open ports · ${totalExploits} exploit refs · no web services found`;
+    renderReconReport(all);
     return;
   }
 
@@ -1066,46 +1128,47 @@ async function runReconChain({ target, ports, timing, egress, eid, stages }) {
     if (on("wafw00f")) {
       const r = addReconStageRow(`wafw00f · ${url}`); r.start();
       const res = await runScanAsync({ engagement_id: eid, tool: "wafw00f", egress, args: { target_url: url } });
-      r.done(res.status, res.findings, "wafw00f");
+      r.done(res.status, res.findings, "wafw00f"); collect(res.findings);
     }
     if (on("whatweb")) {
       const r = addReconStageRow(`whatweb · ${url}`); r.start();
       const res = await runScanAsync({ engagement_id: eid, tool: "whatweb", egress, args: { target_url: url, aggression: 1 } });
-      r.done(res.status, res.findings, "whatweb");
+      r.done(res.status, res.findings, "whatweb"); collect(res.findings);
       totalTechs += res.findings.filter(f => f.kind === "web_technology").length;
     }
     if (on("httpx")) {
       const r = addReconStageRow(`httpx · ${url}`); r.start();
       const res = await runScanAsync({ engagement_id: eid, tool: "httpx", egress, args: { target: url } });
-      r.done(res.status, res.findings, "httpx");
+      r.done(res.status, res.findings, "httpx"); collect(res.findings);
     }
     if (on("ffuf")) {
       const r = addReconStageRow(`ffuf · ${url}`); r.start();
       const res = await runScanAsync({ engagement_id: eid, tool: "ffuf", egress, args: { target_url: `${url}/FUZZ`, wordlist: RECON_DEFAULT_WORDLIST, extensions: "php" } });
-      r.done(res.status, res.findings, "ffuf");
+      r.done(res.status, res.findings, "ffuf"); collect(res.findings);
       totalPaths += res.findings.filter(f => f.kind === "http_endpoint").length;
     }
     if (on("gobuster")) {
       const r = addReconStageRow(`gobuster · ${url}`); r.start();
       const res = await runScanAsync({ engagement_id: eid, tool: "gobuster", egress, args: { mode: "dir", target: `${url}/`, wordlist: RECON_DEFAULT_WORDLIST, extensions: "php" } });
-      r.done(res.status, res.findings, "gobuster");
+      r.done(res.status, res.findings, "gobuster"); collect(res.findings);
       totalPaths += res.findings.filter(f => f.kind === "http_endpoint").length;
     }
     if (on("nikto")) {
       const r = addReconStageRow(`nikto · ${url}`); r.start();
       const res = await runScanAsync({ engagement_id: eid, tool: "nikto", egress, args: { target_url: url } });
-      r.done(res.status, res.findings, "nikto");
+      r.done(res.status, res.findings, "nikto"); collect(res.findings);
     }
     if (on("nuclei")) {
       const r = addReconStageRow(`nuclei · ${url}`); r.start();
       const res = await runScanAsync({ engagement_id: eid, tool: "nuclei", egress, args: { target: url, severity: "medium,high,critical" } });
-      r.done(res.status, res.findings, "nuclei");
+      r.done(res.status, res.findings, "nuclei"); collect(res.findings);
       totalVulns += res.findings.filter(f => f.kind === "vulnerability").length;
     }
   }
 
   $("#recon-summary").textContent =
     `Recon complete · ${totalPorts} ports · ${totalExploits} exploit refs · ${totalTechs} web techs · ${totalPaths} paths · ${totalVulns} vulns`;
+  renderReconReport(all);
 }
 
 (function wireRecon() {
