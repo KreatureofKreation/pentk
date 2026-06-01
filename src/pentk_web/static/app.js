@@ -484,6 +484,17 @@ wireToolForm("searchsploit", "searchsploit-form", "searchsploit-status", "search
   outputDetailsId: "searchsploit-output-details",
 });
 
+wireToolForm("wafw00f", "wafw00f-form", "wafw00f-status", "wafw00f-output", "wafw00f-cmd-preview", (f) => ({
+  engagement_id: activeEngagementId(),
+  tool: "wafw00f",
+  egress: f.egress.value,
+  args: { target_url: f.target_url.value.trim() },
+}), {
+  findingsContainerId: "wafw00f-findings",
+  findingsRenderer: reconRenderFindings,
+  outputDetailsId: "wafw00f-output-details",
+});
+
 wireToolForm("revshell", "revshell-form", "revshell-status", "revshell-output", "revshell-cmd-preview", (f) => ({
   engagement_id: activeEngagementId(),
   tool: "revshell",
