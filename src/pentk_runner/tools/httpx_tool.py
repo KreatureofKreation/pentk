@@ -29,9 +29,14 @@ class HttpxWrapper:
         # (renamed to avoid colliding with python3-httpx's /usr/bin/httpx). The
         # `httpx` PyPI lib (our dependency) also ships a venv console script
         # that's first on PATH — so we pin the absolute toolkit path.
+        # httpx ships its own resolvers (defaults to 1.1.1.1) and ignores
+        # /etc/resolv.conf, so Docker-internal names (e.g. the `dvwa` lab) never
+        # resolve. Point it at Docker's embedded DNS (127.0.0.11), which answers
+        # internal names and forwards external queries upstream.
         cmd = [
             "/usr/bin/httpx-toolkit", "-u", args.target, "-json", "-silent", "-no-color",
             "-status-code", "-title", "-tech-detect", "-web-server",
+            "-r", "127.0.0.11:53",
         ]
         return apply_egress(cmd, egress, proxy)
 

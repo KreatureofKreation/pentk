@@ -11,6 +11,8 @@ def test_build_command_basic():
     assert cmd[0] == "/usr/bin/httpx-toolkit"
     assert "-u" in cmd and "http://10.0.0.5" in cmd
     assert "-json" in cmd
+    # Pinned to Docker's embedded resolver so internal names resolve.
+    assert cmd[cmd.index("-r") + 1] == "127.0.0.11:53"
 
 
 def test_build_command_rejects_empty():
