@@ -1,0 +1,26 @@
+# Optional practice lab target: DVWA (Damn Vulnerable Web Application).
+#
+# Start it ALONGSIDE pentk so they share the same docker network and pentk's
+# scan tools can reach it by the hostname `dvwa`:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.lab.yml \
+#     --env-file .env.compose up -d --build
+#
+# Stop just the lab (leave pentk running):
+#   docker compose -f docker-compose.yml -f docker-compose.lab.yml stop dvwa
+#
+# ────────────────────────────────────────────────────────────────────────
+# SECURITY: DVWA is DELIBERATELY exploitable. There is intentionally NO
+# `ports:` mapping below — it is reachable ONLY from inside the pentk docker
+# network (i.e. from the pentk container's own scan tools), never from your
+# host or LAN. Do NOT add a ports: line. Do NOT expose it through the
+# nginx-proxy-manager. It exists so you can practice recon against a real
+# web app without touching anything you don't own.
+# ────────────────────────────────────────────────────────────────────────
+
+services:
+  dvwa:
+    image: ghcr.io/digininja/dvwa:latest
+    container_name: pentk-lab-dvwa
+    restart: unless-stopped
+    # No `ports:` on purpose — internal network only (see security note above).

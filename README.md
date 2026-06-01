@@ -94,6 +94,32 @@ Inside the GUI:
 
 When you want a real target, the teaching panels list two trustworthy ones (`scanme.nmap.org` for nmap, `example.com` / `hackerone.com` for the web tools) plus links to free CTF labs (HackTheBox Starting Point, TryHackMe).
 
+## Practice lab target (DVWA)
+
+To practice the full recon chain against a real web app you fully own, start the bundled [DVWA](https://github.com/digininja/DVWA) container alongside pentk:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.lab.yml \
+  --env-file .env.compose up -d --build
+```
+
+DVWA joins pentk's docker network and is reachable from the scan tools by the hostname **`dvwa`**. It is **not** published to your host or LAN — it's intentionally vulnerable, so it stays internal-only (no `ports:` mapping; see the security note in `docker-compose.lab.yml`).
+
+Try this chain in the GUI (Origin = **Direct** — `dvwa` is on your own internal network, Tor can't reach it):
+
+1. **nmap** → target `dvwa` → finds `80/tcp open` (Apache + PHP).
+2. **whatweb** → target `http://dvwa` → fingerprints Apache / PHP / DVWA.
+3. **ffuf** → target `http://dvwa/FUZZ`, wordlist `/data/wordlists/common.txt` → finds `login.php`, `setup.php`, `security.php`, etc.
+4. **gobuster** (dir mode) → same target + wordlist → cross-check ffuf's hits.
+
+(The wordlist path is `/data/wordlists/common.txt` — the starter list `pentk init` copies into the data volume. It's inside the validator's allowed roots; arbitrary host paths are rejected.)
+
+Stop just the lab when done (pentk keeps running):
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.lab.yml stop dvwa
+```
+
 ---
 
 ## Optional: local dev on WSL2 Ubuntu
