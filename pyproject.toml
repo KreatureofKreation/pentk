@@ -39,6 +39,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "pentk_core.seeds.wordlists" = ["*.txt"]
+"pentk_web" = ["static/*", "knowledge/*.md", "knowledge/services/*.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

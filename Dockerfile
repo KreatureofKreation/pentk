@@ -53,7 +53,7 @@ COPY pyproject.toml README.md ./
 COPY src ./src
 RUN python3 -m venv /opt/pentk/.venv \
     && /opt/pentk/.venv/bin/pip install --upgrade pip \
-    && /opt/pentk/.venv/bin/pip install '.[dev]' \
+    && /opt/pentk/.venv/bin/pip install -e '.[dev]' \
     && chown -R pentk:pentk /opt/pentk
 
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
