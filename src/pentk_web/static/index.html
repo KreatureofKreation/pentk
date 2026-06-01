@@ -157,6 +157,14 @@
           <input name="target" required placeholder="10.0.0.5" class="block border rounded px-2 py-1 w-full font-mono">
           <span class="text-xs text-slate-500 block mt-0.5">Single host or network range. Public targets only with permission. Use 127.0.0.1 to test against your own machine.</span>
         </label>
+        <div class="block text-sm">
+          <span class="font-medium">Port scope</span>
+          <div id="scan-scope" class="flex gap-2 mt-1" role="group" aria-label="Port scope">
+            <button type="button" data-scope="top" class="scope-btn px-3 py-1 rounded border text-sm">Top 1000</button>
+            <button type="button" data-scope="all" class="scope-btn px-3 py-1 rounded border text-sm">All ports</button>
+            <button type="button" data-scope="custom" class="scope-btn px-3 py-1 rounded border text-sm">Custom</button>
+          </div>
+        </div>
         <label class="block text-sm">
           <span class="font-medium">Ports (optional)</span>
           <input name="ports" placeholder="leave blank for top 1000" class="block border rounded px-2 py-1 w-full font-mono">
@@ -179,6 +187,7 @@
         </label>
         <div id="cmd-preview" class="hidden bg-slate-900 text-slate-100 font-mono text-xs p-2 rounded"></div>
         <button class="bg-green-600 text-white px-3 py-2 rounded">Run scan</button>
+        <div id="scan-eta" class="text-xs text-slate-500"></div>
       </form>
       <div id="scan-status" class="hidden border rounded p-3 bg-white"></div>
       <div id="scan-findings" class="hidden"></div>
