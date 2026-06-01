@@ -810,3 +810,244 @@ $("#learn-toggle").addEventListener("click", () => {
 $("#learn-close").addEventListener("click", () => {
   learnDrawer.classList.add("hidden");
 });
+
+// --- auto-recon ----------------------------------------------------------
+const RECON_WEB_PORTS = new Set([80, 443, 8000, 8080, 8443, 8888]);
+const RECON_DEFAULT_WORDLIST = "/data/wordlists/common.txt";
+const RECON_MAX_WEB_URLS = 5;
+
+// POST a scan, watch its WebSocket, resolve once with terminal status +
+// parsed findings. Never rejects — a failure resolves with status "error"
+// so the chain keeps going.
+function runScanAsync(body) {
+  return new Promise((resolve) => {
+    fetch("/api/scans", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(body),
+    }).then(async (r) => {
+      if (!r.ok) {
+        resolve({ scanId: null, status: "rejected", findings: [] });
+        return;
+      }
+      const scan = await r.json();
+      const proto = location.protocol === "https:" ? "wss" : "ws";
+      const ws = new WebSocket(`${proto}://${location.host}/ws/scans/${scan.id}`);
+      let settled = false;
+      const finish = async () => {
+        if (settled) return;
+        settled = true;
+        let status = "error";
+        try { status = (await (await fetch(`/api/scans/${scan.id}`)).json()).status; } catch (e) { /* keep error */ }
+        let findings = [];
+        try { findings = await (await fetch(`/api/scans/${scan.id}/findings`)).json(); } catch (e) { /* empty */ }
+        resolve({ scanId: scan.id, status, findings });
+      };
+      ws.onmessage = (ev) => {
+        const msg = JSON.parse(ev.data);
+        if (msg.type === "done") { ws.close(); finish(); }
+      };
+      ws.onerror = () => finish();
+      ws.onclose = () => { if (!settled) finish(); };
+    }).catch(() => resolve({ scanId: null, status: "error", findings: [] }));
+  });
+}
+
+function reconIsIPv4(s) { return /^\d{1,3}(\.\d{1,3}){3}$/.test(s); }
+function reconIsDomain(t) { return t.includes(".") && !reconIsIPv4(t); }
+function reconIsInternal(t) {
+  if (reconIsIPv4(t)) {
+    return /^127\./.test(t) || /^10\./.test(t) || /^192\.168\./.test(t)
+        || /^172\.(1[6-9]|2\d|3[01])\./.test(t);
+  }
+  return !t.includes("."); // single-label hostname like "dvwa"
+}
+
+// From nmap open_port findings, build the web URLs to enumerate.
+function reconBuildWebUrls(target, findings) {
+  const urls = [];
+  for (const f of findings) {
+    if (f.kind !== "open_port") continue;
+    const d = f.data || {};
+    const port = Number(d.port);
+    const svc = String(d.service_name || "").toLowerCase();
+    if (!(svc.includes("http") || RECON_WEB_PORTS.has(port))) continue;
+    const https = port === 443 || port === 8443;
+    const scheme = https ? "https" : "http";
+    const defPort = https ? 443 : 80;
+    const hostport = port === defPort ? target : `${target}:${port}`;
+    urls.push(`${scheme}://${hostport}`);
+  }
+  return urls;
+}
+
+function reconSummarize(tool, findings) {
+  const count = (k) => findings.filter(f => f.kind === k).length;
+  if (tool === "nmap") return `${count("open_port")} open ports`;
+  if (tool === "subfinder") return `${count("subdomain")} subdomains`;
+  if (tool === "whatweb") {
+    const techs = findings.filter(f => f.kind === "web_technology").map(f => f.data && f.data.plugin).filter(Boolean);
+    return techs.length ? techs.slice(0, 6).join(", ") : "no tech identified";
+  }
+  if (tool === "ffuf" || tool === "gobuster") return `${count("http_endpoint")} paths`;
+  return `${findings.length} findings`;
+}
+
+function reconRenderFindings(findings, container) {
+  const detailOf = (f) => {
+    const d = f.data || {};
+    switch (f.kind) {
+      case "open_port": return `${d.port}/${d.protocol} ${[d.service_name, d.product, d.version].filter(Boolean).join(" ")}`.trim();
+      case "subdomain": return d.name;
+      case "web_technology": return d.version ? `${d.plugin} [${d.version}]` : d.plugin;
+      case "http_endpoint": return `${d.url || d.path} (${d.status ?? "?"})`;
+      case "vhost": return `${d.name} (${d.status ?? "?"})`;
+      default: return JSON.stringify(d);
+    }
+  };
+  const rows = findings.map(f =>
+    `<tr class="border-t"><td class="px-2 py-1 font-mono text-xs">${escapeHtml(f.kind)}</td><td class="px-2 py-1 font-mono text-xs break-all">${escapeHtml(detailOf(f))}</td></tr>`
+  ).join("");
+  container.innerHTML = `<table class="w-full text-sm"><tbody>${rows}</tbody></table>`;
+}
+
+// Append a stage row to #recon-plan. Returns { start, done, note }.
+function addReconStageRow(label) {
+  const plan = $("#recon-plan");
+  const row = document.createElement("div");
+  row.className = "border rounded p-2 bg-white";
+  const statusEl = document.createElement("div");
+  statusEl.className = "text-sm font-medium";
+  statusEl.textContent = label;
+  row.appendChild(statusEl);
+  const summary = document.createElement("div");
+  summary.className = "text-xs text-slate-600 mt-1";
+  row.appendChild(summary);
+  const det = document.createElement("details");
+  det.className = "mt-1 hidden";
+  det.innerHTML = '<summary class="text-xs cursor-pointer text-slate-500">findings</summary>';
+  const body = document.createElement("div");
+  det.appendChild(body);
+  row.appendChild(det);
+  plan.appendChild(row);
+  let progress = null;
+  return {
+    start() { progress = getScanProgress(statusEl); progress.start(); },
+    done(status, findings, tool) {
+      if (progress) progress.finish(status === "done");
+      summary.textContent = status === "done" ? reconSummarize(tool, findings) : `(${status})`;
+      if (findings && findings.length) { det.classList.remove("hidden"); reconRenderFindings(findings, body); }
+    },
+    note(text) { summary.textContent = text; },
+  };
+}
+
+function addReconNote(text) {
+  const note = document.createElement("div");
+  note.className = "text-xs text-slate-500 italic";
+  note.textContent = text;
+  $("#recon-plan").appendChild(note);
+}
+
+async function runReconChain({ target, ports, timing, egress, eid }) {
+  $("#recon-plan").innerHTML = "";
+  $("#recon-summary").textContent = "";
+  let totalPorts = 0, totalTechs = 0, totalPaths = 0;
+
+  // 1. subfinder — domains only, always direct.
+  if (reconIsDomain(target)) {
+    const row = addReconStageRow(`subfinder · ${target}`);
+    row.start();
+    const res = await runScanAsync({ engagement_id: eid, tool: "subfinder", egress: "direct", args: { domain: target } });
+    row.done(res.status, res.findings, "subfinder");
+  } else {
+    addReconStageRow(`subfinder · ${target}`).note("skipped — not a domain");
+  }
+
+  // 2. nmap.
+  const nmapRow = addReconStageRow(`nmap · ${ports || "top 1000"}`);
+  nmapRow.start();
+  const nmap = await runScanAsync({ engagement_id: eid, tool: "nmap", egress, args: { target, ports: ports || null, timing } });
+  nmapRow.done(nmap.status, nmap.findings, "nmap");
+  totalPorts = nmap.findings.filter(f => f.kind === "open_port").length;
+
+  // 3. web ports → whatweb + ffuf + gobuster.
+  let urls = reconBuildWebUrls(target, nmap.findings);
+  if (urls.length > RECON_MAX_WEB_URLS) {
+    addReconNote(`Found ${urls.length} web ports; running the first ${RECON_MAX_WEB_URLS}.`);
+    urls = urls.slice(0, RECON_MAX_WEB_URLS);
+  }
+  if (urls.length === 0) {
+    $("#recon-summary").textContent = `Recon complete · ${totalPorts} open ports · no web services found`;
+    return;
+  }
+
+  for (const url of urls) {
+    const wRow = addReconStageRow(`whatweb · ${url}`);
+    wRow.start();
+    const w = await runScanAsync({ engagement_id: eid, tool: "whatweb", egress, args: { target_url: url, aggression: 1 } });
+    wRow.done(w.status, w.findings, "whatweb");
+    totalTechs += w.findings.filter(f => f.kind === "web_technology").length;
+
+    const fRow = addReconStageRow(`ffuf · ${url}`);
+    fRow.start();
+    const ff = await runScanAsync({ engagement_id: eid, tool: "ffuf", egress, args: { target_url: `${url}/FUZZ`, wordlist: RECON_DEFAULT_WORDLIST, extensions: null } });
+    fRow.done(ff.status, ff.findings, "ffuf");
+    totalPaths += ff.findings.filter(f => f.kind === "http_endpoint").length;
+
+    const gRow = addReconStageRow(`gobuster · ${url}`);
+    gRow.start();
+    const gb = await runScanAsync({ engagement_id: eid, tool: "gobuster", egress, args: { mode: "dir", target: `${url}/`, wordlist: RECON_DEFAULT_WORDLIST, extensions: null } });
+    gRow.done(gb.status, gb.findings, "gobuster");
+    totalPaths += gb.findings.filter(f => f.kind === "http_endpoint").length;
+  }
+
+  $("#recon-summary").textContent = `Recon complete · ${totalPorts} open ports · ${totalTechs} web techs · ${totalPaths} paths`;
+}
+
+(function wireRecon() {
+  const form = $("#recon-form");
+  if (!form) return;
+
+  // Port-scope segmented control (own instance, no ETA).
+  const portsInput = $('#recon-form input[name="ports"]');
+  const scopeBtns = $$("#recon-scope .scope-btn");
+  function applyScope(scope) {
+    scopeBtns.forEach(b => b.classList.toggle("bg-slate-200", b.dataset.scope === scope));
+    if (scope === "top") {
+      portsInput.value = ""; portsInput.disabled = true; portsInput.classList.add("opacity-60", "bg-slate-100");
+    } else if (scope === "all") {
+      portsInput.value = "1-65535"; portsInput.disabled = true; portsInput.classList.add("opacity-60", "bg-slate-100");
+    } else {
+      portsInput.disabled = false; portsInput.classList.remove("opacity-60", "bg-slate-100"); portsInput.focus();
+    }
+  }
+  scopeBtns.forEach(b => b.addEventListener("click", () => applyScope(b.dataset.scope)));
+  if (scopeBtns.length) applyScope("top");
+
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const eid = requireEngagement();
+    if (eid === null) return;
+    const target = form.target.value.trim();
+    const ports = form.ports.value.trim();
+    const timing = form.timing.value;
+    const egress = form.egress.value;
+
+    const warn = $("#recon-warning");
+    if (egress !== "direct" && reconIsInternal(target)) {
+      warn.textContent = "Tor can't reach internal targets — switch Origin to Direct.";
+      warn.classList.remove("hidden");
+    } else {
+      warn.classList.add("hidden");
+    }
+
+    const btn = form.querySelector("button:not([type=button])");
+    if (btn) btn.disabled = true;
+    try {
+      await runReconChain({ target, ports, timing, egress, eid });
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  });
+})();
