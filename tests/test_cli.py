@@ -26,6 +26,28 @@ def test_cli_help_lists_commands():
     assert "init" in r.stdout
     assert "serve" in r.stdout
     assert "doctor" in r.stdout
+    assert "test" in r.stdout
+
+
+def test_test_subcommand_runs_pytest(tmp_home, monkeypatch):
+    """`pentk test` resolves the tests dir and forwards args to pytest.main."""
+    calls = {}
+
+    class _FakePytest:
+        @staticmethod
+        def main(argv):
+            calls["argv"] = argv
+            return 0
+
+    import sys as _sys
+    monkeypatch.setitem(_sys.modules, "pytest", _FakePytest)
+
+    rc = cli_main.cli(["test", "-k", "ffuf"])
+
+    assert rc == 0
+    # First arg is the resolved tests dir; the rest are forwarded verbatim.
+    assert calls["argv"][0].endswith("tests")
+    assert calls["argv"][1:] == ["-k", "ffuf"]
 
 
 def test_doctor_reports_missing_tools_and_unreachable_proxy(tmp_home, monkeypatch, capsys):

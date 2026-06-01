@@ -51,6 +51,9 @@ RUN groupadd --gid ${PENTK_GID} pentk \
 WORKDIR /opt/pentk
 COPY pyproject.toml README.md ./
 COPY src ./src
+# tests/ ship too so `pentk test` can run the suite in-container (the [dev]
+# extras include pytest). Small text files; negligible image weight.
+COPY tests ./tests
 RUN python3 -m venv /opt/pentk/.venv \
     && /opt/pentk/.venv/bin/pip install --upgrade pip \
     && /opt/pentk/.venv/bin/pip install -e '.[dev]' \

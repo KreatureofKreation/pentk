@@ -41,6 +41,23 @@ def cmd_serve(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_test(args: argparse.Namespace) -> int:
+    """Run the test suite. Needs the [dev] extras (pytest); the Docker image
+    ships tests/ alongside the install so this works in-container too."""
+    try:
+        import pytest
+    except ImportError:
+        print("pytest not installed. Install dev extras: pip install -e '.[dev]'", file=sys.stderr)
+        return 1
+    # In both the editable install and a dev checkout, __file__ is
+    # <root>/src/pentk_cli/main.py, so the suite lives at <root>/tests.
+    tests_dir = Path(__file__).resolve().parents[2] / "tests"
+    if not tests_dir.is_dir():
+        print(f"tests directory not found at {tests_dir}", file=sys.stderr)
+        return 1
+    return pytest.main([str(tests_dir), *args.pytest_args])
+
+
 @dataclass(frozen=True)
 class _ToolCheck:
     name: str
@@ -160,6 +177,13 @@ def cli(argv: list[str] | None = None) -> int:
         help="Check external dependencies and proxy reachability.",
     )
     p_doctor.set_defaults(func=cmd_doctor)
+
+    p_test = sub.add_parser("test", help="Run the test suite (needs the [dev] extras).")
+    p_test.add_argument(
+        "pytest_args", nargs=argparse.REMAINDER,
+        help="Extra args forwarded to pytest, e.g. `pentk test -k ffuf`.",
+    )
+    p_test.set_defaults(func=cmd_test)
 
     args = parser.parse_args(argv)
     return args.func(args)
