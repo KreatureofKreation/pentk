@@ -303,13 +303,17 @@ function wireToolForm(toolName, formId, statusId, outputId, cmdPreviewId, buildB
     const scan = await r.json();
     $(`#${cmdPreviewId}`).classList.remove("hidden");
     $(`#${cmdPreviewId}`).textContent = "$ " + scan.command;
-    $(`#${statusId}`).classList.remove("hidden");
-    $(`#${statusId}`).textContent = `Scan #${scan.id} ${scan.status} (egress: ${scan.egress})`;
+    const statusEl = $(`#${statusId}`);
+    statusEl.classList.remove("hidden");
+    statusEl.textContent = `Scan #${scan.id} ${scan.status} (egress: ${scan.egress})`;
     const out = $(`#${outputId}`);
     if (opts.findingsContainerId && opts.findingsRenderer) {
       out._findingsContainer = $(`#${opts.findingsContainerId}`);
       out._findingsRenderer = opts.findingsRenderer;
       out._findingsContainer.dataset.scanId = String(scan.id);
+      // Clear the previous run's findings so stale results don't linger.
+      out._findingsContainer.innerHTML = "";
+      out._findingsContainer.classList.add("hidden");
       if (opts.outputDetailsId) out._findingsDetailsId = opts.outputDetailsId;
     }
     if (opts.outputDetailsId) {
@@ -318,6 +322,7 @@ function wireToolForm(toolName, formId, statusId, outputId, cmdPreviewId, buildB
       out.classList.remove("hidden");
     }
     out.textContent = "";
+    getScanProgress(statusEl).start();
     attachWS(scan.id, out, statusId);
   });
 }
