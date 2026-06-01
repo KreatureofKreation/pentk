@@ -225,7 +225,7 @@ def test_build_command_accepts_single_extension_and_code(tmp_home):
         match_codes="200",
     )
     cmd = FfufWrapper().build_command(args, egress="direct", proxy=None)
-    assert "php" in cmd
+    assert ".php" in cmd  # normalized to dotted form for ffuf's -e
     assert "200" in cmd
 
 

@@ -41,9 +41,12 @@ def cmd_serve(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_test(args: argparse.Namespace) -> int:
+def cmd_test(pytest_args: list[str]) -> int:
     """Run the test suite. Needs the [dev] extras (pytest); the Docker image
-    ships tests/ alongside the install so this works in-container too."""
+    ships tests/ alongside the install so this works in-container too.
+
+    `pytest_args` are forwarded verbatim (e.g. ["-k", "ffuf"]).
+    """
     try:
         import pytest
     except ImportError:
@@ -55,7 +58,7 @@ def cmd_test(args: argparse.Namespace) -> int:
     if not tests_dir.is_dir():
         print(f"tests directory not found at {tests_dir}", file=sys.stderr)
         return 1
-    return pytest.main([str(tests_dir), *args.pytest_args])
+    return pytest.main([str(tests_dir), *pytest_args])
 
 
 @dataclass(frozen=True)
@@ -159,6 +162,13 @@ def cmd_doctor(_args: argparse.Namespace) -> int:
 
 
 def cli(argv: list[str] | None = None) -> int:
+    raw = list(sys.argv[1:] if argv is None else argv)
+    # `test` forwards everything after it straight to pytest. Intercept before
+    # argparse so pytest flags (-k, -x, -q, …) aren't swallowed or rejected —
+    # argparse.REMAINDER mishandles leading dashes and leaks the `--` separator.
+    if raw and raw[0] == "test":
+        return cmd_test(raw[1:])
+
     parser = argparse.ArgumentParser(prog="pentk", description="Beginner-friendly pen-test toolkit")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
@@ -178,14 +188,11 @@ def cli(argv: list[str] | None = None) -> int:
     )
     p_doctor.set_defaults(func=cmd_doctor)
 
-    p_test = sub.add_parser("test", help="Run the test suite (needs the [dev] extras).")
-    p_test.add_argument(
-        "pytest_args", nargs=argparse.REMAINDER,
-        help="Extra args forwarded to pytest, e.g. `pentk test -k ffuf`.",
-    )
-    p_test.set_defaults(func=cmd_test)
+    # Registered only so `pentk --help` lists it; real dispatch is intercepted
+    # above (cmd_test) before argparse runs, to forward pytest flags cleanly.
+    sub.add_parser("test", help="Run the test suite, forwarding args to pytest (e.g. `pentk test -k ffuf`).")
 
-    args = parser.parse_args(argv)
+    args = parser.parse_args(raw)
     return args.func(args)
 
 
