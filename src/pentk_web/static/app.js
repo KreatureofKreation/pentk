@@ -261,13 +261,16 @@ function countPorts(spec) {
 }
 
 // Range strings indexed [timing][bucket]; bucket = tiny/small/medium/large.
+// Ranges tuned for a real internet host (latency + filtering), not a LAN box —
+// a LAN target will usually beat the low end. Over-estimating is friendlier
+// than under-estimating, so a scan never feels "stuck".
 const _ETA_TABLE = {
-  T0: ["1–5 min", "30+ min", "hours", "many hours"],
-  T1: ["30–90 s", "15–40 min", "1–2 h", "hours"],
-  T2: ["20–60 s", "1–3 min", "20–40 min", "1–2 h"],
-  T3: ["5–15 s", "20–40 s", "5–15 min", "10–30 min"],
-  T4: ["3–10 s", "10–30 s", "2–8 min", "3–10 min"],
-  T5: ["2–6 s", "5–15 s", "1–5 min", "2–6 min"],
+  T0: ["2–6 min", "45+ min", "hours", "many hours"],
+  T1: ["1–2 min", "20–60 min", "1–3 h", "hours"],
+  T2: ["30–90 s", "1–4 min", "20–45 min", "1–2 h"],
+  T3: ["10–30 s", "30 s–2 min", "5–20 min", "15–40 min"],
+  T4: ["5–15 s", "15–45 s", "2–10 min", "5–15 min"],
+  T5: ["3–10 s", "10–30 s", "1–6 min", "3–8 min"],
 };
 
 function _bucketIndex(count) {
