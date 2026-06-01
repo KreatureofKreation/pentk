@@ -15,6 +15,9 @@ services:
         # Match the host UID/GID that owns ./data so volume permissions work.
         PENTK_UID: "${PENTK_UID:-1000}"
         PENTK_GID: "${PENTK_GID:-1000}"
+        # metasploit-framework is ~700 MB. Off by default; set to "true" in
+        # .env.compose and rebuild if you want the msfvenom tab to work.
+        INSTALL_METASPLOIT: "${INSTALL_METASPLOIT:-false}"
     image: pentk:local
     container_name: pentk
     restart: unless-stopped

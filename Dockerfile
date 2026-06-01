@@ -1,35 +1,24 @@
-# Multi-stage build: install build deps, then copy into a slim runtime image.
-# Total runtime image weighs ~1.1 GB because metasploit-framework is huge —
-# remove that line if you don't need msfvenom.
+# pentk container — built on Kali rolling because that's the only mainstream
+# base where nmap, ffuf, gobuster, whatweb, subfinder, seclists, socat,
+# proxychains4 AND metasploit-framework are all available from one apt repo.
+#
+# metasploit-framework is ~700 MB and OFF by default. Turn it on with:
+#   docker compose build --build-arg INSTALL_METASPLOIT=true
+# (or set INSTALL_METASPLOIT=true in .env.compose). Without it, every tool
+# except msfvenom works; the msfvenom tab will report the binary missing.
 
-# --- builder ----------------------------------------------------------------
-FROM python:3.11-slim-bookworm AS builder
+FROM docker.io/kalilinux/kali-rolling
 
-ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
-    PIP_NO_CACHE_DIR=1 \
-    PYTHONDONTWRITEBYTECODE=1
-
-RUN apt-get update && apt-get install -y --no-install-recommends \
-        build-essential \
-        libxml2-dev libxslt-dev \
-    && rm -rf /var/lib/apt/lists/*
-
-WORKDIR /build
-COPY pyproject.toml README.md ./
-COPY src ./src
-RUN pip wheel --wheel-dir /wheels '.[dev]'
-
-# --- runtime ----------------------------------------------------------------
-FROM python:3.11-slim-bookworm AS runtime
-
-ENV PYTHONUNBUFFERED=1 \
+ENV DEBIAN_FRONTEND=noninteractive \
+    PYTHONUNBUFFERED=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PIP_NO_CACHE_DIR=1 \
     PENTK_HOME=/data \
     PATH="/opt/pentk/.venv/bin:${PATH}"
 
-# Toolkit binaries. metasploit-framework alone is ~700 MB — drop it from this
-# list if you don't need msfvenom inside the container.
+ARG INSTALL_METASPLOIT=false
+
+# Core toolkit deps always; metasploit only when asked.
 RUN apt-get update && apt-get install -y --no-install-recommends \
         ca-certificates \
         curl \
@@ -39,23 +28,34 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         ffuf \
         gobuster \
         whatweb \
+        subfinder \
+        seclists \
         socat \
         proxychains4 \
-        metasploit-framework \
+        python3 \
+        python3-venv \
+        python3-pip \
+        libxml2 \
+        libxslt1.1 \
+    && if [ "$INSTALL_METASPLOIT" = "true" ]; then \
+         apt-get install -y --no-install-recommends metasploit-framework ; \
+       fi \
+    && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
-# Non-root user. UID 1000 matches the common host UID so volume-mounted
-# /data is owned by the host user. Override with --build-arg PENTK_UID=N.
+# Non-root user. UID/GID match the host user that owns ./data (passed by compose).
 ARG PENTK_UID=1000
 ARG PENTK_GID=1000
 RUN groupadd --gid ${PENTK_GID} pentk \
     && useradd --uid ${PENTK_UID} --gid ${PENTK_GID} --create-home --shell /bin/bash pentk
 
-# Install pentk into a venv owned by the pentk user.
-COPY --from=builder /wheels /wheels
-RUN python -m venv /opt/pentk/.venv \
-    && /opt/pentk/.venv/bin/pip install --no-index --find-links=/wheels pentk[dev] \
-    && rm -rf /wheels \
+# Build the venv and install pentk into it.
+WORKDIR /opt/pentk
+COPY pyproject.toml README.md ./
+COPY src ./src
+RUN python3 -m venv /opt/pentk/.venv \
+    && /opt/pentk/.venv/bin/pip install --upgrade pip \
+    && /opt/pentk/.venv/bin/pip install '.[dev]' \
     && chown -R pentk:pentk /opt/pentk
 
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
