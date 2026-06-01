@@ -902,6 +902,11 @@ function reconRenderFindings(findings, container) {
       case "web_technology": return d.version ? `${d.plugin} [${d.version}]` : d.plugin;
       case "http_endpoint": return `${d.url || d.path} (${d.status ?? "?"})`;
       case "vhost": return `${d.name} (${d.status ?? "?"})`;
+      case "exploit_ref": return `${d.title} (EDB-${d.edb_id})`;
+      case "waf": return d.detected ? `WAF: ${d.name}` : "no WAF detected";
+      case "http_probe": return `${d.url} (${d.status ?? "?"}) ${d.title ?? ""}`.trim();
+      case "web_finding": return d.message;
+      case "vulnerability": return `[${d.severity}] ${d.name} — ${d.matched_at ?? ""}`.trim();
       default: return JSON.stringify(d);
     }
   };
