@@ -588,6 +588,47 @@
       </details>
     </section>
 
+    <!-- nikto -->
+    <section data-pane="nikto" class="hidden space-y-3">
+      <h2 class="text-xl font-semibold">nikto</h2>
+      <details class="bg-amber-50 border border-amber-200 rounded p-3 text-sm">
+        <summary class="font-medium cursor-pointer py-2">What does nikto do?</summary>
+        <h4 class="font-semibold mt-3 mb-1">What it does</h4>
+        <p>Scans a web server for thousands of known issues: dangerous files, outdated software, default pages, and risky configuration.</p>
+        <h4 class="font-semibold mt-3 mb-1">When to use it</h4>
+        <p>After nmap/whatweb confirm an HTTP port. It's a deeper, noisier pass than whatweb. Loud — not stealthy; expect the target's logs to light up.</p>
+        <h4 class="font-semibold mt-3 mb-1">Reading the output</h4>
+        <ul class="list-disc list-inside space-y-1">
+          <li>Each row is one finding nikto flagged, often with an OSVDB/CVE reference.</li>
+          <li>Triage by severity yourself — nikto reports lots, not all of it critical.</li>
+        </ul>
+        <h4 class="font-semibold mt-3 mb-1">Try this first</h4>
+        <div class="space-y-2"><p><span class="font-medium">Local:</span> <code>http://dvwa</code>, Origin Direct → several findings about headers + files.</p></div>
+      </details>
+      <form id="nikto-form" class="space-y-2">
+        <label class="block text-sm">
+          <span class="font-medium">Target URL</span>
+          <input name="target_url" required placeholder="http://10.0.0.5" class="block border rounded px-2 py-1 w-full font-mono">
+          <span class="text-xs text-slate-500 block mt-0.5">Full URL. Loud scan — own/authorized targets only.</span>
+        </label>
+        <label class="block text-sm">
+          <span class="font-medium">Origin</span>
+          <select name="egress" class="block border rounded px-2 py-1 w-full">
+            <option value="privado" selected>Tor / SOCKS5 (slow)</option>
+            <option value="direct">Direct</option>
+          </select>
+        </label>
+        <div id="nikto-cmd-preview" class="hidden bg-slate-900 text-slate-100 font-mono text-xs p-2 rounded"></div>
+        <button class="bg-green-600 text-white px-3 py-2 rounded">Run nikto</button>
+      </form>
+      <div id="nikto-status" class="hidden border rounded p-3 bg-white"></div>
+      <div id="nikto-findings" class="hidden"></div>
+      <details class="hidden" id="nikto-output-details">
+        <summary class="text-sm cursor-pointer text-slate-600">Raw nikto output (advanced)</summary>
+        <pre id="nikto-output" class="term mt-2"></pre>
+      </details>
+    </section>
+
     <!-- Generate revshell -->
     <section data-pane="revshell" class="hidden space-y-3">
       <h2 class="text-xl font-semibold">Generate reverse-shell payload</h2>

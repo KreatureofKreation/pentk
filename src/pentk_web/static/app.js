@@ -506,6 +506,17 @@ wireToolForm("httpx", "httpx-form", "httpx-status", "httpx-output", "httpx-cmd-p
   outputDetailsId: "httpx-output-details",
 });
 
+wireToolForm("nikto", "nikto-form", "nikto-status", "nikto-output", "nikto-cmd-preview", (f) => ({
+  engagement_id: activeEngagementId(),
+  tool: "nikto",
+  egress: f.egress.value,
+  args: { target_url: f.target_url.value.trim() },
+}), {
+  findingsContainerId: "nikto-findings",
+  findingsRenderer: reconRenderFindings,
+  outputDetailsId: "nikto-output-details",
+});
+
 wireToolForm("revshell", "revshell-form", "revshell-status", "revshell-output", "revshell-cmd-preview", (f) => ({
   engagement_id: activeEngagementId(),
   tool: "revshell",
