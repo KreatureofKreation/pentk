@@ -45,6 +45,7 @@
     <button data-tab="scan" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">Run nmap</button>
     <button data-tab="ffuf" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">Run ffuf</button>
     <button data-tab="gobuster" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">Run gobuster</button>
+    <button data-tab="searchsploit" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">searchsploit</button>
     <button data-tab="whatweb" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">Run whatweb</button>
     <button data-tab="subfinder" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">Run subfinder</button>
     <button data-tab="revshell" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">Generate revshell</button>
@@ -366,6 +367,43 @@
       </form>
       <div id="gobuster-status" class="hidden border rounded p-3 bg-white"></div>
       <pre id="gobuster-output" class="term hidden"></pre>
+    </section>
+
+    <!-- searchsploit -->
+    <section data-pane="searchsploit" class="hidden space-y-3">
+      <h2 class="text-xl font-semibold">searchsploit</h2>
+      <details class="bg-amber-50 border border-amber-200 rounded p-3 text-sm">
+        <summary class="font-medium cursor-pointer py-2">What does searchsploit do?</summary>
+        <h4 class="font-semibold mt-3 mb-1">What it does</h4>
+        <p>Searches a local copy of the Exploit-DB for known exploits matching a product/version string. Fully offline — no traffic leaves your machine.</p>
+        <h4 class="font-semibold mt-3 mb-1">When to use it</h4>
+        <p>After nmap or whatweb gives you a service and version (e.g. <code>OpenSSH 9.1</code>, <code>Apache 2.4.49</code>). Paste that here to see if public exploits exist — the bridge from recon to exploitation.</p>
+        <h4 class="font-semibold mt-3 mb-1">Reading the output</h4>
+        <ul class="list-disc list-inside space-y-1">
+          <li>Each row is one Exploit-DB entry: a title and its EDB-ID.</li>
+          <li>The EDB-ID maps to <code>https://www.exploit-db.com/exploits/&lt;id&gt;</code> and to a local file under <code>/usr/share/exploitdb</code>.</li>
+          <li>No rows = nothing in the DB for that string. Try a looser query (drop the version, or just the product).</li>
+        </ul>
+        <h4 class="font-semibold mt-3 mb-1">Try this first</h4>
+        <div class="space-y-2">
+          <p><span class="font-medium">Try:</span> query <code>Apache 2.4.49</code> — returns the path-traversal/RCE entries for that version.</p>
+        </div>
+      </details>
+      <form id="searchsploit-form" class="space-y-2">
+        <label class="block text-sm">
+          <span class="font-medium">Search query (product + version)</span>
+          <input name="query" required placeholder="OpenSSH 9.1" class="block border rounded px-2 py-1 w-full font-mono">
+          <span class="text-xs text-slate-500 block mt-0.5">e.g. "Apache 2.4.49" or just "wordpress". Offline — no scan traffic.</span>
+        </label>
+        <div id="searchsploit-cmd-preview" class="hidden bg-slate-900 text-slate-100 font-mono text-xs p-2 rounded"></div>
+        <button class="bg-green-600 text-white px-3 py-2 rounded">Search</button>
+      </form>
+      <div id="searchsploit-status" class="hidden border rounded p-3 bg-white"></div>
+      <div id="searchsploit-findings" class="hidden"></div>
+      <details class="hidden" id="searchsploit-output-details">
+        <summary class="text-sm cursor-pointer text-slate-600">Raw searchsploit JSON (advanced)</summary>
+        <pre id="searchsploit-output" class="term mt-2"></pre>
+      </details>
     </section>
 
     <!-- Run whatweb -->

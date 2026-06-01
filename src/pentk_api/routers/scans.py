@@ -25,6 +25,7 @@ from pentk_runner.tools.listener import ListenerArgs, ListenerWrapper
 from pentk_runner.tools.msfvenom import MsfvenomArgs, MsfvenomWrapper
 from pentk_runner.tools.nmap import NmapArgs, NmapWrapper
 from pentk_runner.tools.revshell import RevshellArgs, RevshellWrapper
+from pentk_runner.tools.searchsploit import SearchsploitArgs, SearchsploitWrapper
 from pentk_runner.tools.subfinder import SubfinderArgs, SubfinderWrapper
 from pentk_runner.tools.whatweb import WhatwebArgs, WhatwebWrapper
 
@@ -40,6 +41,7 @@ WRAPPERS = {
     "revshell": RevshellWrapper(),
     "msfvenom": MsfvenomWrapper(),
     "listener": ListenerWrapper(),
+    "searchsploit": SearchsploitWrapper(),
 }
 
 # In-process registry of subscriber queues, keyed by scan_id.
@@ -63,6 +65,7 @@ _ARGS_BUILDERS = {
     "revshell": RevshellArgs,
     "msfvenom": MsfvenomArgs,
     "listener": ListenerArgs,
+    "searchsploit": SearchsploitArgs,
 }
 
 

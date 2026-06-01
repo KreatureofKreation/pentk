@@ -473,6 +473,17 @@ wireToolForm("subfinder", "subfinder-form", "subfinder-status", "subfinder-outpu
   args: {domain: f.domain.value.trim()},
 }));
 
+wireToolForm("searchsploit", "searchsploit-form", "searchsploit-status", "searchsploit-output", "searchsploit-cmd-preview", (f) => ({
+  engagement_id: activeEngagementId(),
+  tool: "searchsploit",
+  egress: "direct",
+  args: { query: f.query.value.trim() },
+}), {
+  findingsContainerId: "searchsploit-findings",
+  findingsRenderer: reconRenderFindings,
+  outputDetailsId: "searchsploit-output-details",
+});
+
 wireToolForm("revshell", "revshell-form", "revshell-status", "revshell-output", "revshell-cmd-preview", (f) => ({
   engagement_id: activeEngagementId(),
   tool: "revshell",
