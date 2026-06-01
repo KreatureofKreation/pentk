@@ -91,7 +91,7 @@ _TOOLS: tuple[_ToolCheck, ...] = (
     _ToolCheck("searchsploit", False, "sudo apt install exploitdb",
                "offline exploit-DB search"),
     _ToolCheck("wafw00f", False, "sudo apt install wafw00f", "WAF detector"),
-    _ToolCheck("httpx", False, "sudo apt install httpx-toolkit",
+    _ToolCheck("httpx-toolkit", False, "sudo apt install httpx-toolkit",
                "HTTP prober (ProjectDiscovery)"),
     _ToolCheck("nikto", False, "sudo apt install nikto", "web server scanner"),
     _ToolCheck("nuclei", False, "sudo apt install nuclei",

@@ -25,12 +25,12 @@ class HttpxWrapper:
         # Accept a bare host or a URL; validate the host part.
         host = urlparse(args.target).hostname or args.target
         validate_target_address(host)
-        # Absolute path: the `httpx` PyPI lib (a hard dependency) installs a
-        # console script into the venv/bin which is first on PATH and would
-        # shadow the ProjectDiscovery scanner. The apt `httpx-toolkit` package
-        # installs the scanner at /usr/bin/httpx.
+        # Kali installs the ProjectDiscovery scanner as `/usr/bin/httpx-toolkit`
+        # (renamed to avoid colliding with python3-httpx's /usr/bin/httpx). The
+        # `httpx` PyPI lib (our dependency) also ships a venv console script
+        # that's first on PATH — so we pin the absolute toolkit path.
         cmd = [
-            "/usr/bin/httpx", "-u", args.target, "-json", "-silent", "-no-color",
+            "/usr/bin/httpx-toolkit", "-u", args.target, "-json", "-silent", "-no-color",
             "-status-code", "-title", "-tech-detect", "-web-server",
         ]
         return apply_egress(cmd, egress, proxy)
