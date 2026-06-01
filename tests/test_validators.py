@@ -162,3 +162,12 @@ def test_validate_wordlist_path_accepts_seclists_snap_root():
     # so instead just confirm the constant includes the snap path:
     from pentk_core import validators
     assert Path("/snap/seclists/current") in validators._WORDLIST_ROOTS
+
+
+def test_validate_wordlist_path_accepts_seclists_apt_root():
+    """Files under /usr/share/seclists/ should be accepted (Kali's seclists
+    package installs there; ffuf/gobuster panels recommend it for DNS lists)."""
+    # As above, we can't create a file under /usr/share/seclists in a test,
+    # so just confirm the constant includes the apt path:
+    from pentk_core import validators
+    assert Path("/usr/share/seclists") in validators._WORDLIST_ROOTS
