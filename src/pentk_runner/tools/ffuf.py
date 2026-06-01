@@ -1,7 +1,6 @@
 """ffuf tool wrapper - URL FUZZ-substitution mode only (Plan 2 scope)."""
 from __future__ import annotations
 
-import json
 import re
 from dataclasses import dataclass
 from urllib.parse import urlparse
@@ -20,6 +19,17 @@ from pentk_runner.tools.base import Finding
 _EXT_RE = re.compile(r"^[a-z0-9]+(,[a-z0-9]+)*$")
 _CODES_RE = re.compile(r"^[0-9]+(,[0-9]+)*$")
 _MAX_LIST_LEN = 64
+
+# ffuf's default (non-tty) stdout is one result per line:
+#   "admin/                  [Status: 200, Size: 1234, Words: 56, Lines: 7, Duration: 3ms]"
+# Banner + progress go to stderr, so stdout is clean. (We can't use ffuf's JSON
+# output because -o /dev/stdout collides with the interactive result lines, and
+# -s suppresses the JSON entirely — so we parse the text, like the gobuster
+# wrapper does.)
+_ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
+_RESULT_RE = re.compile(
+    r"^(?P<path>\S+)\s+\[Status:\s*(?P<status>\d+),\s*Size:\s*(?P<size>\d+)"
+)
 
 
 @dataclass(frozen=True)
@@ -60,9 +70,6 @@ class FfufWrapper:
             "-w", args.wordlist,
             "-mc", args.match_codes,
             "-t", str(args.threads),
-            "-of", "json",
-            "-o", "/dev/stdout",
-            "-s",
         ]
         if args.extensions:
             # ffuf's -e appends each extension verbatim to the FUZZ word, so it
@@ -76,37 +83,18 @@ class FfufWrapper:
     def parse_output(self, raw_stdout: str, raw_stderr: str) -> list[Finding]:
         if not raw_stdout.strip():
             return []
-        try:
-            data = json.loads(raw_stdout)
-        except json.JSONDecodeError:
-            return []
-        results = data.get("results")
-        if not isinstance(results, list):
-            return []
         findings: list[Finding] = []
-        for r in results:
-            if not isinstance(r, dict):
+        for line in raw_stdout.splitlines():
+            clean = _ANSI_RE.sub("", line).strip()
+            m = _RESULT_RE.match(clean)
+            if not m:
                 continue
-            url = r.get("url")
-            if not isinstance(url, str):
-                continue
-            host = r.get("host")
             findings.append(Finding(
                 kind="http_endpoint",
                 data={
-                    "url": url,
-                    "status": _safe_int(r.get("status")),
-                    "length": _safe_int(r.get("length")),
-                    "words": _safe_int(r.get("words")),
-                    "content_type": r.get("content-type"),
+                    "path": m.group("path"),
+                    "status": int(m.group("status")),
+                    "length": int(m.group("size")),
                 },
-                host_address=host if isinstance(host, str) else None,
             ))
         return findings
-
-
-def _safe_int(value: object) -> int:
-    try:
-        return int(value)  # type: ignore[arg-type]
-    except (TypeError, ValueError):
-        return 0

@@ -31,9 +31,9 @@ def test_build_command_minimum_args(tmp_home):
     assert "http://10.0.0.5/FUZZ" in cmd
     assert "-w" in cmd
     assert str(wl) in cmd
-    assert "-of" in cmd and "json" in cmd
-    assert "-o" in cmd and "/dev/stdout" in cmd
-    assert "-s" in cmd
+    # Text output parsed from stdout (no JSON / -o / -s — they collide on stdout).
+    assert "-of" not in cmd
+    assert "-s" not in cmd
     assert "-mc" in cmd
     assert "200,204,301,302,307,401,403" in cmd
     assert "-t" in cmd and "50" in cmd
@@ -231,78 +231,51 @@ def test_build_command_accepts_single_extension_and_code(tmp_home):
 
 # --- parse_output ---------------------------------------------------------
 
+# ffuf prints one result per line on stdout (banner/progress go to stderr):
+_FFUF_TEXT = (
+    "admin                   [Status: 301, Size: 178, Words: 6, Lines: 8, Duration: 3ms]\n"
+    "login.php               [Status: 200, Size: 1523, Words: 47, Lines: 32, Duration: 1ms]\n"
+    ".htaccess               [Status: 403, Size: 309, Words: 21, Lines: 10, Duration: 2ms]\n"
+)
+
+
 def test_parse_output_extracts_findings():
-    fixture = (Path(__file__).parent / "fixtures" / "ffuf_sample.json").read_text(encoding="utf-8")
-    findings = FfufWrapper().parse_output(fixture, "")
-    assert len(findings) == 2
-    urls = {f.data["url"] for f in findings}
-    assert urls == {"http://10.0.0.5/admin", "http://10.0.0.5/robots.txt"}
+    findings = FfufWrapper().parse_output(_FFUF_TEXT, "")
+    assert len(findings) == 3
+    paths = {f.data["path"] for f in findings}
+    assert paths == {"admin", "login.php", ".htaccess"}
     assert all(f.kind == "http_endpoint" for f in findings)
 
 
 def test_parse_output_includes_status_and_length():
-    fixture = (Path(__file__).parent / "fixtures" / "ffuf_sample.json").read_text(encoding="utf-8")
-    findings = FfufWrapper().parse_output(fixture, "")
-    by_url = {f.data["url"]: f for f in findings}
-    assert by_url["http://10.0.0.5/admin"].data["status"] == 301
-    assert by_url["http://10.0.0.5/admin"].data["length"] == 178
+    findings = FfufWrapper().parse_output(_FFUF_TEXT, "")
+    by_path = {f.data["path"]: f for f in findings}
+    assert by_path["admin"].data["status"] == 301
+    assert by_path["admin"].data["length"] == 178
+    assert by_path["login.php"].data["status"] == 200
+
+
+def test_parse_output_strips_ansi_color():
+    # In a tty ffuf wraps the path in color codes; the parser must still match.
+    line = "\x1b[32mlogin.php\x1b[0m               [Status: 200, Size: 1523, Words: 47, Lines: 32]\n"
+    findings = FfufWrapper().parse_output(line, "")
+    assert len(findings) == 1
+    assert findings[0].data["path"] == "login.php"
+    assert findings[0].data["status"] == 200
 
 
 def test_parse_output_handles_empty():
     assert FfufWrapper().parse_output("", "") == []
 
 
-def test_parse_output_handles_garbage():
-    assert FfufWrapper().parse_output("not json", "") == []
-
-
-def test_parse_output_handles_missing_results_key():
-    assert FfufWrapper().parse_output('{"commandline": "x"}', "") == []
-
-
-def test_parse_output_skips_non_dict_result_entries():
-    """results may contain garbage entries; non-dicts must be silently skipped."""
-    raw = '{"results": ["not a dict", 42, null, {"url": "http://10.0.0.5/ok", "status": 200, "length": 1, "words": 1, "host": "10.0.0.5"}]}'
-    findings = FfufWrapper().parse_output(raw, "")
-    assert len(findings) == 1
-    assert findings[0].data["url"] == "http://10.0.0.5/ok"
-
-
-def test_parse_output_tolerates_garbage_int_fields():
-    """status/length/words may be non-numeric in malformed JSON; parser must
-    fall back to 0 instead of raising. (Minor 3.)"""
+def test_parse_output_ignores_non_result_lines():
+    # Banner / blank / progress lines that don't match the result format are skipped.
     raw = (
-        '{"results": [{"url": "http://10.0.0.5/x",'
-        '"status": "abc", "length": null, "words": [],'
-        '"host": "10.0.0.5"}]}'
+        "        /'___\\  /'___\\           /'___\\\n"
+        ":: Progress: [4614/4614] :: Job [1/1] :: 0 req/sec\n"
+        "\n"
+        "setup.php               [Status: 200, Size: 100, Words: 1, Lines: 1, Duration: 1ms]\n"
     )
     findings = FfufWrapper().parse_output(raw, "")
     assert len(findings) == 1
-    assert findings[0].data["status"] == 0
-    assert findings[0].data["length"] == 0
-    assert findings[0].data["words"] == 0
-
-
-def test_parse_output_drops_nonstring_host():
-    """host_address must be None when source `host` is not a string. (Minor 5.)"""
-    raw = (
-        '{"results": [{"url": "http://10.0.0.5/x",'
-        '"status": 200, "length": 1, "words": 1, "host": 12345}]}'
-    )
-    findings = FfufWrapper().parse_output(raw, "")
-    assert len(findings) == 1
-    assert findings[0].host_address is None
-
-
-def test_parse_output_skips_results_with_missing_or_nonstring_url():
-    """Result entries without a string `url` must be silently skipped."""
-    raw = (
-        '{"results": ['
-        '{"status": 200},'                          # no url at all
-        '{"url": 12345, "status": 200},'            # url is non-string
-        '{"url": "http://10.0.0.5/keep", "status": 200, "length": 1, "words": 1, "host": "10.0.0.5"}'
-        ']}'
-    )
-    findings = FfufWrapper().parse_output(raw, "")
-    assert len(findings) == 1
-    assert findings[0].data["url"] == "http://10.0.0.5/keep"
+    assert findings[0].data["path"] == "setup.php"
