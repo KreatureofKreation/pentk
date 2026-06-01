@@ -35,8 +35,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         python3 \
         python3-venv \
         python3-pip \
-        libxml2 \
-        libxslt1.1 \
     && if [ "$INSTALL_METASPLOIT" = "true" ]; then \
          apt-get install -y --no-install-recommends metasploit-framework ; \
        fi \
