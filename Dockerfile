@@ -32,6 +32,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         seclists \
         socat \
         proxychains4 \
+        exploitdb \
+        wafw00f \
+        httpx-toolkit \
+        nikto \
+        nuclei \
         python3 \
         python3-venv \
         python3-pip \
@@ -64,6 +69,8 @@ RUN chmod 0755 /usr/local/bin/entrypoint.sh
 
 USER pentk
 WORKDIR /home/pentk
+# Pre-download nuclei templates so the first scan isn't slow / network-gated.
+RUN nuclei -update-templates || true
 EXPOSE 8000
 VOLUME ["/data"]
 
