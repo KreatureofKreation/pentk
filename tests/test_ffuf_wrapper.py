@@ -49,7 +49,15 @@ def test_build_command_with_extensions(tmp_home):
     cmd = FfufWrapper().build_command(args, egress="direct", proxy=None)
     assert "-e" in cmd
     idx = cmd.index("-e")
-    assert cmd[idx + 1] == "php,html,txt"
+    # ffuf needs leading dots so the extension joins as "word.php", not "wordphp".
+    assert cmd[idx + 1] == ".php,.html,.txt"
+
+
+def test_build_command_single_extension_gets_dot(tmp_home):
+    wl = _make_wordlist(tmp_home)
+    args = FfufArgs(target_url="http://10.0.0.5/FUZZ", wordlist=str(wl), extensions="php")
+    cmd = FfufWrapper().build_command(args, egress="direct", proxy=None)
+    assert cmd[cmd.index("-e") + 1] == ".php"
 
 
 def test_build_command_privado_injects_native_socks(tmp_home):

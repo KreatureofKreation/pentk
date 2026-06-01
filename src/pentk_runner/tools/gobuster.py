@@ -23,8 +23,10 @@ _EXT_RE = re.compile(r"^[a-z0-9]+(,[a-z0-9]+)*$")
 _MAX_EXT_LEN = 64
 
 # Output line patterns
+# gobuster <3.6 printed "/admin (Status: 301) ..."; v3.6+ dropped the leading
+# slash ("admin (Status: 301) ..."). Accept both — slash optional.
 _DIR_LINE_RE = re.compile(
-    r"^(?P<path>/\S+)\s+\(Status:\s*(?P<status>\d+)\)\s*\[Size:\s*(?P<size>\d+)\]"
+    r"^(?P<path>/?\S+)\s+\(Status:\s*(?P<status>\d+)\)\s*\[Size:\s*(?P<size>\d+)\]"
 )
 _DNS_LINE_RE = re.compile(r"^Found:\s+(?P<name>\S+)\s*$")
 _VHOST_LINE_RE = re.compile(

@@ -65,7 +65,11 @@ class FfufWrapper:
             "-s",
         ]
         if args.extensions:
-            cmd.extend(["-e", args.extensions])
+            # ffuf's -e appends each extension verbatim to the FUZZ word, so it
+            # needs a leading dot ("login" + ".php" = "login.php"). Users type
+            # bare extensions ("php,html"); normalize to dotted form here.
+            exts = ",".join("." + e.lstrip(".") for e in args.extensions.split(",") if e.strip())
+            cmd.extend(["-e", exts])
 
         return apply_egress(cmd, egress, proxy)
 

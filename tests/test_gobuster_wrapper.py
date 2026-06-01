@@ -267,6 +267,20 @@ def test_parse_output_dir():
     assert all(f.kind == "http_endpoint" for f in findings)
 
 
+def test_parse_output_dir_no_leading_slash():
+    # gobuster v3.6+ prints paths without a leading slash.
+    raw = (
+        ".htaccess            (Status: 403) [Size: 309]\n"
+        "login.php            (Status: 200) [Size: 1523]\n"
+    )
+    findings = GobusterWrapper().parse_output(raw, "", mode="dir")
+    by_path = {f.data["path"]: f for f in findings}
+    assert set(by_path) == {".htaccess", "login.php"}
+    assert by_path["login.php"].data["status"] == 200
+    assert by_path["login.php"].data["size"] == 1523
+    assert all(f.kind == "http_endpoint" for f in findings)
+
+
 def test_parse_output_dns():
     fixture = (Path(__file__).parent / "fixtures" / "gobuster_dns.txt").read_text(encoding="utf-8")
     findings = GobusterWrapper().parse_output(fixture, "", mode="dns")
