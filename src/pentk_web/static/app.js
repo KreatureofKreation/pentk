@@ -238,32 +238,46 @@ function attachWS(scanId, outEl = null, statusElId = "scan-status") {
   const proto = location.protocol === "https:" ? "wss" : "ws";
   const ws = new WebSocket(`${proto}://${location.host}/ws/scans/${scanId}`);
   const out = outEl ?? $("#scan-output");
+  const statusEl = $(`#${statusElId}`);
+  const progress = statusEl ? statusEl._progress : null;
   ws.onmessage = (ev) => {
     const msg = JSON.parse(ev.data);
     if (msg.type === "done") {
       out.textContent += "\n[scan finished]\n";
-      $(`#${statusElId}`).textContent += " — done";
-      // Pull parsed findings if the caller passed a renderer hint.
-      if (out._findingsContainer && out._findingsRenderer) {
-        fetch(`/api/scans/${scanId}/findings`)
-          .then(r => r.json())
-          .then(findings => {
-            out._findingsContainer.classList.remove("hidden");
-            out._findingsRenderer(findings, out._findingsContainer);
-            // If no findings, auto-expand the raw-output <details> so the
-            // user can see what the tool actually printed (likely an error).
-            if (!findings.length && out._findingsDetailsId) {
-              const det = document.getElementById(out._findingsDetailsId);
-              if (det) det.setAttribute("open", "");
-            }
-          });
-      }
+      // Resolve the real terminal status so we can color the bar and decide
+      // whether to auto-expand the raw output. The WS 'done' frame fires for
+      // done/error/cancelled alike; only the Scan row distinguishes them.
+      fetch(`/api/scans/${scanId}`)
+        .then(r => r.json())
+        .then(scan => {
+          const ok = scan.status === "done";
+          if (statusEl) statusEl.textContent += ok ? " — done" : ` — ${scan.status}`;
+          if (progress) progress.finish(ok);
+          if (out._findingsContainer && out._findingsRenderer) {
+            return fetch(`/api/scans/${scanId}/findings`)
+              .then(r => r.json())
+              .then(findings => {
+                out._findingsContainer.classList.remove("hidden");
+                out._findingsRenderer(findings, out._findingsContainer);
+                // Auto-expand raw output when there's nothing to show or the
+                // scan failed, so the user can see what the tool printed.
+                if ((!findings.length || !ok) && out._findingsDetailsId) {
+                  const det = document.getElementById(out._findingsDetailsId);
+                  if (det) det.setAttribute("open", "");
+                }
+              });
+          }
+        })
+        .catch(() => { if (progress) progress.finish(false); });
       return;
     }
     out.textContent += msg.chunk + "\n";
     out.scrollTop = out.scrollHeight;
   };
-  ws.onerror = () => out.textContent += "\n[ws error]\n";
+  ws.onerror = () => {
+    out.textContent += "\n[ws error]\n";
+    if (progress) progress.fail("connection lost");
+  };
 }
 
 // --- generic tool submit -------------------------------------------------
