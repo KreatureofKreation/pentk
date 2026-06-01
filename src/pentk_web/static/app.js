@@ -146,6 +146,57 @@ $("#new-eng").addEventListener("submit", async (ev) => {
 });
 loadEngagements();
 
+// --- scan progress -------------------------------------------------------
+// Format a millisecond duration as "M:SS".
+function fmtElapsed(ms) {
+  const s = Math.floor(ms / 1000);
+  const m = Math.floor(s / 60);
+  return `${m}:${String(s % 60).padStart(2, "0")}`;
+}
+
+// Create (or reuse) a progress widget anchored right after `statusEl`.
+// Cached on statusEl._progress so each tool has exactly one widget.
+function getScanProgress(statusEl) {
+  if (statusEl._progress) return statusEl._progress;
+  const wrap = document.createElement("div");
+  wrap.className = "scan-progress hidden";
+  wrap.innerHTML = '<div class="track"><div class="bar"></div></div><div class="label"></div>';
+  statusEl.insertAdjacentElement("afterend", wrap);
+  const label = wrap.querySelector(".label");
+  let timer = null;
+  let startedAt = 0;
+
+  const stopTimer = () => { if (timer) { clearInterval(timer); timer = null; } };
+
+  const api = {
+    start() {
+      stopTimer();
+      wrap.classList.remove("hidden", "success", "error");
+      wrap.classList.add("running");
+      startedAt = Date.now();
+      label.textContent = "⏱ 0:00";
+      timer = setInterval(() => {
+        label.textContent = "⏱ " + fmtElapsed(Date.now() - startedAt);
+      }, 1000);
+    },
+    finish(success) {
+      stopTimer();
+      const elapsed = fmtElapsed(Date.now() - startedAt);
+      wrap.classList.remove("running");
+      wrap.classList.add(success ? "success" : "error");
+      label.textContent = (success ? "✓ done in " : "✗ failed in ") + elapsed;
+    },
+    fail(reason) {
+      stopTimer();
+      wrap.classList.remove("running");
+      wrap.classList.add("error");
+      label.textContent = "✗ " + reason;
+    },
+  };
+  statusEl._progress = api;
+  return api;
+}
+
 // --- scan run ------------------------------------------------------------
 $("#scan-form").addEventListener("submit", async (ev) => {
   ev.preventDefault();
