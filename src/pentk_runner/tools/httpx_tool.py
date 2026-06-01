@@ -25,8 +25,12 @@ class HttpxWrapper:
         # Accept a bare host or a URL; validate the host part.
         host = urlparse(args.target).hostname or args.target
         validate_target_address(host)
+        # Absolute path: the `httpx` PyPI lib (a hard dependency) installs a
+        # console script into the venv/bin which is first on PATH and would
+        # shadow the ProjectDiscovery scanner. The apt `httpx-toolkit` package
+        # installs the scanner at /usr/bin/httpx.
         cmd = [
-            "httpx", "-u", args.target, "-json", "-silent", "-no-color",
+            "/usr/bin/httpx", "-u", args.target, "-json", "-silent", "-no-color",
             "-status-code", "-title", "-tech-detect", "-web-server",
         ]
         return apply_egress(cmd, egress, proxy)

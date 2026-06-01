@@ -6,7 +6,8 @@ from pentk_runner.tools.httpx_tool import HttpxArgs, HttpxWrapper
 def test_build_command_basic():
     cmd = HttpxWrapper().build_command(
         HttpxArgs(target="http://10.0.0.5"), egress="direct", proxy=None)
-    assert cmd[0] == "httpx"
+    # Absolute path to the PD scanner, not the venv-shadowed python httpx lib.
+    assert cmd[0] == "/usr/bin/httpx"
     assert "-u" in cmd and "http://10.0.0.5" in cmd
     assert "-json" in cmd
 
