@@ -218,7 +218,7 @@
 
         <h4 class="font-semibold mt-3 mb-1">Try this first</h4>
         <div class="space-y-2">
-          <p><span class="font-medium">Local:</span> In a WSL terminal, run <code>python3 -m http.server 9090</code>. Then in this form: target URL <code>http://127.0.0.1:9090/FUZZ</code>, wordlist <code>/snap/seclists/current/Discovery/Web-Content/common.txt</code>. You'll see a few hits for things like <code>.git</code>, <code>.bashrc</code> if your WSL home dir has them.</p>
+          <p><span class="font-medium">Local:</span> In a WSL terminal, run <code>python3 -m http.server 9090</code>. Then in this form: target URL <code>http://127.0.0.1:9090/FUZZ</code>, wordlist <code>/data/wordlists/common.txt</code>. You'll see a few hits for things like <code>.git</code>, <code>.bashrc</code> if your WSL home dir has them.</p>
           <p><span class="font-medium">Public:</span> Target <code>http://example.com/FUZZ</code> with the same wordlist. Most paths return 404; you'll see a 200 for <code>/</code> or similar.</p>
         </div>
       </details>
@@ -230,8 +230,8 @@
         </label>
         <label class="block text-sm">
           <span class="font-medium">Wordlist path</span>
-          <input name="wordlist" required placeholder="/home/you/.pentk/wordlists/common.txt" class="block border rounded px-2 py-1 w-full font-mono">
-          <span class="text-xs text-slate-500 block mt-0.5">Path to a .txt file, one entry per line. Try /snap/seclists/current/Discovery/Web-Content/common.txt.</span>
+          <input name="wordlist" required placeholder="/data/wordlists/common.txt" class="block border rounded px-2 py-1 w-full font-mono">
+          <span class="text-xs text-slate-500 block mt-0.5">Path to a .txt file, one entry per line. Try /data/wordlists/common.txt (the starter list <code>pentk init</code> drops in), or a bigger list under /usr/share/seclists.</span>
         </label>
         <label class="block text-sm">
           <span class="font-medium">Extensions (optional, comma-separated)</span>
@@ -278,8 +278,8 @@
 
         <h4 class="font-semibold mt-3 mb-1">Try this first</h4>
         <div class="space-y-2">
-          <p><span class="font-medium">Local (dir mode):</span> Spin up <code>python3 -m http.server 9090</code> in a WSL terminal. In this form: mode <code>dir</code>, target <code>http://127.0.0.1:9090/</code>, wordlist <code>/snap/seclists/current/Discovery/Web-Content/common.txt</code>.</p>
-          <p><span class="font-medium">Public (dns mode):</span> Mode <code>dns</code>, target <code>example.com</code>, wordlist <code>/snap/seclists/current/Discovery/DNS/subdomains-top1million-110000.txt</code>.</p>
+          <p><span class="font-medium">Local (dir mode):</span> Spin up <code>python3 -m http.server 9090</code> in a WSL terminal. In this form: mode <code>dir</code>, target <code>http://127.0.0.1:9090/</code>, wordlist <code>/data/wordlists/common.txt</code>.</p>
+          <p><span class="font-medium">Public (dns mode):</span> Mode <code>dns</code>, target <code>example.com</code>, wordlist <code>/usr/share/seclists/Discovery/DNS/subdomains-top1million-110000.txt</code>.</p>
         </div>
       </details>
       <form id="gobuster-form" class="space-y-2">
@@ -298,8 +298,8 @@
         </label>
         <label class="block text-sm">
           <span class="font-medium">Wordlist path</span>
-          <input name="wordlist" required class="block border rounded px-2 py-1 w-full font-mono">
-          <span class="text-xs text-slate-500 block mt-0.5">Same kind as ffuf — .txt, one per line.</span>
+          <input name="wordlist" required placeholder="/data/wordlists/common.txt" class="block border rounded px-2 py-1 w-full font-mono">
+          <span class="text-xs text-slate-500 block mt-0.5">Same kind as ffuf — .txt, one per line. Try /data/wordlists/common.txt, or a DNS list under /usr/share/seclists for dns mode.</span>
         </label>
         <label class="block text-sm">
           <span class="font-medium">Extensions (dir mode only, optional)</span>
