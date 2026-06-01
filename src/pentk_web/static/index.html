@@ -41,6 +41,7 @@
   <nav class="bg-white border-b px-4 py-2 flex gap-2 overflow-x-auto whitespace-nowrap">
     <button data-tab="dashboard" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">Dashboard</button>
     <button data-tab="engagements" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">Engagements</button>
+    <button data-tab="recon" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">Auto-recon</button>
     <button data-tab="scan" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">Run nmap</button>
     <button data-tab="ffuf" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">Run ffuf</button>
     <button data-tab="gobuster" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">Run gobuster</button>
@@ -123,6 +124,53 @@
         <span class="text-xs text-slate-500 block mt-0.5">One target, box, or network. e.g. "HTB-Lame" or "client-acme-jan26".</span>
       </form>
       <ul id="eng-list" class="divide-y bg-white border rounded"></ul>
+    </section>
+
+    <!-- Auto-recon -->
+    <section data-pane="recon" class="hidden space-y-3">
+      <h2 class="text-xl font-semibold">Auto-recon</h2>
+      <details class="bg-amber-50 border border-amber-200 rounded p-3 text-sm">
+        <summary class="font-medium cursor-pointer py-2">What is Auto-recon?</summary>
+        <p class="mt-2">Runs the standard recon chain for you: subfinder (domains only) → nmap → then whatweb, ffuf, and gobuster against each web port nmap finds. Each step is a normal scan saved under your active engagement. Closing this tab pauses the chain.</p>
+      </details>
+      <form id="recon-form" class="space-y-2">
+        <label class="block text-sm">
+          <span class="font-medium">Target (IP, hostname, or domain)</span>
+          <input name="target" required placeholder="dvwa  or  scanme.nmap.org" class="block border rounded px-2 py-1 w-full font-mono">
+          <span class="text-xs text-slate-500 block mt-0.5">One host or domain. Use a lab target (e.g. dvwa) or an authorized public host.</span>
+        </label>
+        <div class="block text-sm">
+          <span class="font-medium">Port scope</span>
+          <div id="recon-scope" class="flex gap-2 mt-1" role="group" aria-label="Port scope">
+            <button type="button" data-scope="top" class="scope-btn px-3 py-1 rounded border text-sm">Top 1000</button>
+            <button type="button" data-scope="all" class="scope-btn px-3 py-1 rounded border text-sm">All ports</button>
+            <button type="button" data-scope="custom" class="scope-btn px-3 py-1 rounded border text-sm">Custom</button>
+          </div>
+        </div>
+        <label class="block text-sm">
+          <span class="font-medium">Ports (optional)</span>
+          <input name="ports" placeholder="leave blank for top 1000" class="block border rounded px-2 py-1 w-full font-mono">
+        </label>
+        <label class="block text-sm">
+          <span class="font-medium">Timing</span>
+          <select name="timing" class="block border rounded px-2 py-1 w-full">
+            <option value="T2">T2 — Polite (quiet, slower)</option>
+            <option value="T3" selected>T3 — Normal</option>
+            <option value="T4">T4 — Aggressive (loud, faster)</option>
+          </select>
+        </label>
+        <label class="block text-sm">
+          <span class="font-medium">Origin (where scans appear to come from)</span>
+          <select name="egress" class="block border rounded px-2 py-1 w-full">
+            <option value="privado" selected>Tor / SOCKS5 (your IP hidden)</option>
+            <option value="direct">Direct (your real IP visible — own lab only)</option>
+          </select>
+        </label>
+        <div id="recon-warning" class="hidden text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded p-2"></div>
+        <button class="bg-green-600 text-white px-3 py-2 rounded">Run recon</button>
+      </form>
+      <div id="recon-summary" class="text-sm font-medium"></div>
+      <div id="recon-plan" class="space-y-2"></div>
     </section>
 
     <!-- Run nmap -->
