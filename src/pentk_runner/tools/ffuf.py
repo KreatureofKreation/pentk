@@ -26,7 +26,10 @@ _MAX_LIST_LEN = 64
 # output because -o /dev/stdout collides with the interactive result lines, and
 # -s suppresses the JSON entirely — so we parse the text, like the gobuster
 # wrapper does.)
-_ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
+# Strip ALL CSI sequences, not just SGR colour (ending in 'm'): ffuf in
+# non-tty mode prefixes result lines with an erase-line code (\x1b[2K, ends
+# in 'K') that would otherwise leak into the parsed path as "[2Kadmin".
+_ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[a-zA-Z]")
 _RESULT_RE = re.compile(
     r"^(?P<path>\S+)\s+\[Status:\s*(?P<status>\d+),\s*Size:\s*(?P<size>\d+)"
 )
