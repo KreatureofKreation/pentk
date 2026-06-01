@@ -21,6 +21,7 @@ from pentk_core.validators import InvalidInputError, _is_under
 from pentk_runner.runner import ScanRunner, SubscriberQueue
 from pentk_runner.tools.ffuf import FfufArgs, FfufWrapper
 from pentk_runner.tools.gobuster import GobusterArgs, GobusterWrapper
+from pentk_runner.tools.httpx_tool import HttpxArgs, HttpxWrapper
 from pentk_runner.tools.listener import ListenerArgs, ListenerWrapper
 from pentk_runner.tools.msfvenom import MsfvenomArgs, MsfvenomWrapper
 from pentk_runner.tools.nmap import NmapArgs, NmapWrapper
@@ -44,6 +45,7 @@ WRAPPERS = {
     "listener": ListenerWrapper(),
     "searchsploit": SearchsploitWrapper(),
     "wafw00f": Wafw00fWrapper(),
+    "httpx": HttpxWrapper(),
 }
 
 # In-process registry of subscriber queues, keyed by scan_id.
@@ -69,6 +71,7 @@ _ARGS_BUILDERS = {
     "listener": ListenerArgs,
     "searchsploit": SearchsploitArgs,
     "wafw00f": Wafw00fArgs,
+    "httpx": HttpxArgs,
 }
 
 

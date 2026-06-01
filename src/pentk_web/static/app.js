@@ -495,6 +495,17 @@ wireToolForm("wafw00f", "wafw00f-form", "wafw00f-status", "wafw00f-output", "waf
   outputDetailsId: "wafw00f-output-details",
 });
 
+wireToolForm("httpx", "httpx-form", "httpx-status", "httpx-output", "httpx-cmd-preview", (f) => ({
+  engagement_id: activeEngagementId(),
+  tool: "httpx",
+  egress: f.egress.value,
+  args: { target: f.target.value.trim() },
+}), {
+  findingsContainerId: "httpx-findings",
+  findingsRenderer: reconRenderFindings,
+  outputDetailsId: "httpx-output-details",
+});
+
 wireToolForm("revshell", "revshell-form", "revshell-status", "revshell-output", "revshell-cmd-preview", (f) => ({
   engagement_id: activeEngagementId(),
   tool: "revshell",

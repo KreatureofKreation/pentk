@@ -1,0 +1,35 @@
+import pytest
+
+from pentk_runner.tools.httpx_tool import HttpxArgs, HttpxWrapper
+
+
+def test_build_command_basic():
+    cmd = HttpxWrapper().build_command(
+        HttpxArgs(target="http://10.0.0.5"), egress="direct", proxy=None)
+    assert cmd[0] == "httpx"
+    assert "-u" in cmd and "http://10.0.0.5" in cmd
+    assert "-json" in cmd
+
+
+def test_build_command_rejects_empty():
+    with pytest.raises(ValueError):
+        HttpxWrapper().build_command(HttpxArgs(target="  "), egress="direct", proxy=None)
+
+
+def test_parse_output_jsonl():
+    raw = (
+        '{"url": "http://10.0.0.5", "status_code": 200, "title": "Home", '
+        '"webserver": "nginx", "tech": ["PHP", "nginx"]}\n'
+        'garbage line\n'
+        '{"url": "http://10.0.0.5/admin", "status_code": 403}\n'
+    )
+    findings = HttpxWrapper().parse_output(raw, "")
+    assert len(findings) == 2
+    assert findings[0].kind == "http_probe"
+    assert findings[0].data["status"] == 200
+    assert findings[0].data["tech"] == "PHP,nginx"
+    assert findings[1].data["url"] == "http://10.0.0.5/admin"
+
+
+def test_parse_output_empty():
+    assert HttpxWrapper().parse_output("", "") == []
