@@ -222,15 +222,20 @@ $("#scan-form").addEventListener("submit", async (ev) => {
   const scan = await r.json();
   $("#cmd-preview").classList.remove("hidden");
   $("#cmd-preview").textContent = "$ " + scan.command;
-  $("#scan-status").classList.remove("hidden");
-  $("#scan-status").textContent = `Scan #${scan.id} ${scan.status} (egress: ${scan.egress})`;
+  const statusEl = $("#scan-status");
+  statusEl.classList.remove("hidden");
+  statusEl.textContent = `Scan #${scan.id} ${scan.status} (egress: ${scan.egress})`;
   const out = $("#scan-output");
   $("#scan-output-details").classList.remove("hidden");
   out.textContent = "";
   out._findingsContainer = $("#scan-findings");
   out._findingsRenderer = renderNmapFindings;
   out._findingsContainer.dataset.scanId = String(scan.id);
+  // Clear the previous run's table so stale findings don't linger.
+  out._findingsContainer.innerHTML = "";
+  out._findingsContainer.classList.add("hidden");
   out._findingsDetailsId = "scan-output-details";
+  getScanProgress(statusEl).start();
   attachWS(scan.id, out, "scan-status");
 });
 
