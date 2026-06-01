@@ -171,6 +171,21 @@
             <option value="direct">Direct (your real IP visible — own lab only)</option>
           </select>
         </label>
+        <fieldset id="recon-stages" class="block text-sm border rounded p-2">
+          <legend class="font-medium px-1">Stages to run</legend>
+          <div class="grid grid-cols-2 gap-1">
+            <label class="flex items-center gap-2"><input type="checkbox" data-stage="subfinder" checked> subfinder (domains)</label>
+            <label class="flex items-center gap-2"><input type="checkbox" data-stage="searchsploit" checked> searchsploit</label>
+            <label class="flex items-center gap-2"><input type="checkbox" data-stage="wafw00f" checked> wafw00f</label>
+            <label class="flex items-center gap-2"><input type="checkbox" data-stage="whatweb" checked> whatweb</label>
+            <label class="flex items-center gap-2"><input type="checkbox" data-stage="httpx"> httpx</label>
+            <label class="flex items-center gap-2"><input type="checkbox" data-stage="ffuf" checked> ffuf</label>
+            <label class="flex items-center gap-2"><input type="checkbox" data-stage="gobuster" checked> gobuster</label>
+            <label class="flex items-center gap-2"><input type="checkbox" data-stage="nikto"> nikto (slow)</label>
+            <label class="flex items-center gap-2"><input type="checkbox" data-stage="nuclei"> nuclei (slow)</label>
+          </div>
+          <span class="text-xs text-slate-500 block mt-1">nmap always runs. Stages run in a fixed logical order regardless of checks.</span>
+        </fieldset>
         <div id="recon-warning" class="hidden text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded p-2"></div>
         <button class="bg-green-600 text-white px-3 py-2 rounded">Run recon</button>
       </form>
