@@ -264,6 +264,17 @@ def test_parse_output_strips_ansi_color():
     assert findings[0].data["status"] == 200
 
 
+def test_parse_output_strips_ansi_erase_line():
+    # ffuf in non-tty mode prefixes result lines with an erase-line CSI code
+    # (\x1b[2K, ends in 'K' not 'm'). The parser must strip all CSI sequences,
+    # not just SGR colour codes, or the path leaks "[2Kadmin".
+    line = "\x1b[2Kadmin                   [Status: 200, Size: 10, Words: 1, Lines: 1]\n"
+    findings = FfufWrapper().parse_output(line, "")
+    assert len(findings) == 1
+    assert findings[0].data["path"] == "admin"
+    assert findings[0].data["status"] == 200
+
+
 def test_parse_output_handles_empty():
     assert FfufWrapper().parse_output("", "") == []
 
