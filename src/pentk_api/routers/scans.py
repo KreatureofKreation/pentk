@@ -20,6 +20,7 @@ from pentk_core.proxy import ProxyConfig, redact_proxy_url
 from pentk_core.validators import InvalidInputError, _is_under
 from pentk_runner.runner import ScanRunner, SubscriberQueue
 from pentk_runner.tools.ffuf import FfufArgs, FfufWrapper
+from pentk_runner.tools.gau import GauArgs, GauWrapper
 from pentk_runner.tools.gobuster import GobusterArgs, GobusterWrapper
 from pentk_runner.tools.httpx_tool import HttpxArgs, HttpxWrapper
 from pentk_runner.tools.listener import ListenerArgs, ListenerWrapper
@@ -50,6 +51,7 @@ WRAPPERS = {
     "httpx": HttpxWrapper(),
     "nikto": NiktoWrapper(),
     "nuclei": NucleiWrapper(),
+    "gau": GauWrapper(),
 }
 
 # In-process registry of subscriber queues, keyed by scan_id.
@@ -78,6 +80,7 @@ _ARGS_BUILDERS = {
     "httpx": HttpxArgs,
     "nikto": NiktoArgs,
     "nuclei": NucleiArgs,
+    "gau": GauArgs,
 }
 
 

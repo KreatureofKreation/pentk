@@ -46,6 +46,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
+# gau (getallurls) — not in Kali apt; pull the prebuilt release binary.
+ARG GAU_VERSION=2.2.4
+RUN curl -fsSL "https://github.com/lc/gau/releases/download/v${GAU_VERSION}/gau_${GAU_VERSION}_linux_amd64.tar.gz" \
+        | tar -xz -C /usr/local/bin gau \
+    && chmod +x /usr/local/bin/gau
+
 # Non-root user. UID/GID match the host user that owns ./data (passed by compose).
 ARG PENTK_UID=1000
 ARG PENTK_GID=1000

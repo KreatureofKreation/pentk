@@ -484,6 +484,17 @@ wireToolForm("searchsploit", "searchsploit-form", "searchsploit-status", "search
   outputDetailsId: "searchsploit-output-details",
 });
 
+wireToolForm("gau", "gau-form", "gau-status", "gau-output", "gau-cmd-preview", (f) => ({
+  engagement_id: activeEngagementId(),
+  tool: "gau",
+  egress: "direct",  // passive — wrapper forces direct server-side too
+  args: { domain: f.domain.value.trim() },
+}), {
+  findingsContainerId: "gau-findings",
+  findingsRenderer: reconRenderFindings,
+  outputDetailsId: "gau-output-details",
+});
+
 wireToolForm("wafw00f", "wafw00f-form", "wafw00f-status", "wafw00f-output", "wafw00f-cmd-preview", (f) => ({
   engagement_id: activeEngagementId(),
   tool: "wafw00f",
@@ -945,6 +956,7 @@ function reconSummarize(tool, findings) {
     return techs.length ? techs.slice(0, 6).join(", ") : "no tech identified";
   }
   if (tool === "ffuf" || tool === "gobuster") return `${count("http_endpoint")} paths`;
+  if (tool === "gau") return `${count("archived_url")} archived URLs`;
   return `${findings.length} findings`;
 }
 
@@ -962,6 +974,7 @@ function reconRenderFindings(findings, container) {
       case "http_probe": return `${d.url} (${d.status ?? "?"}) ${d.title ?? ""}`.trim();
       case "web_finding": return d.message;
       case "vulnerability": return `[${d.severity}] ${d.name} — ${d.matched_at ?? ""}`.trim();
+      case "archived_url": return d.url;
       default: return JSON.stringify(d);
     }
   };
@@ -1037,6 +1050,7 @@ function renderReconReport(findings) {
   }
   const web = byKind("web_finding");
   const missingHeaders = web.filter(f => /security header missing/i.test((f.data && f.data.message) || "")).length;
+  const archived = uniq(byKind("archived_url").map(f => f.data && f.data.url));
 
   const row = (label, value) =>
     `<div><span class="font-medium">${label}:</span> ${value}</div>`;
@@ -1053,6 +1067,7 @@ function renderReconReport(findings) {
   lines.push(row(`Vulnerabilities (${vulns.length})`, sevParts.join("  ") || "none"));
   lines.push(row("Web issues (nikto)",
     `${web.length}${missingHeaders ? ` · ${missingHeaders} missing security headers` : ""}`));
+  if (archived.length) lines.push(row("Archived URLs (gau)", String(archived.length)));
 
   let exploitList = "";
   if (exploits.length) {
@@ -1079,8 +1094,17 @@ function renderReconReport(findings) {
     pathsList = `<details class="mt-1" open><summary class="text-xs cursor-pointer text-slate-500">paths (${items.length})</summary><ul class="list-disc list-inside mt-1">${items.join("")}</ul></details>`;
   }
 
+  // Archived URLs from gau (collapsed — can be many).
+  let archivedList = "";
+  if (archived.length) {
+    const items = archived.slice(0, 200).map(u =>
+      `<li class="font-mono text-xs break-all">${escapeHtml(u)}</li>`).join("");
+    const more = archived.length > 200 ? ` (showing 200)` : "";
+    archivedList = `<details class="mt-1"><summary class="text-xs cursor-pointer text-slate-500">archived URLs (${archived.length})${more}</summary><ul class="list-disc list-inside mt-1">${items}</ul></details>`;
+  }
+
   el.className = "bg-white border-2 border-slate-300 rounded p-3 space-y-1 text-sm";
-  el.innerHTML = `<h3 class="font-semibold text-base mb-1">Findings summary</h3>${lines.join("")}${exploitList}${pathsList}`;
+  el.innerHTML = `<h3 class="font-semibold text-base mb-1">Findings summary</h3>${lines.join("")}${exploitList}${pathsList}${archivedList}`;
 }
 
 async function runReconChain({ target, ports, timing, egress, eid, stages }) {
@@ -1099,6 +1123,14 @@ async function runReconChain({ target, ports, timing, egress, eid, stages }) {
     row.start();
     const res = await runScanAsync({ engagement_id: eid, tool: "subfinder", egress: "direct", args: { domain: target } });
     row.done(res.status, res.findings, "subfinder"); collect(res.findings);
+  }
+
+  // 1b. gau — domains only, passive archive URLs, always direct.
+  if (on("gau") && reconIsDomain(target)) {
+    const row = addReconStageRow(`gau · ${target}`);
+    row.start();
+    const res = await runScanAsync({ engagement_id: eid, tool: "gau", egress: "direct", args: { domain: target } });
+    row.done(res.status, res.findings, "gau"); collect(res.findings);
   }
 
   // 2. nmap (always).

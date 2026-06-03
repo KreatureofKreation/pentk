@@ -96,6 +96,9 @@ _TOOLS: tuple[_ToolCheck, ...] = (
     _ToolCheck("nikto", False, "sudo apt install nikto", "web server scanner"),
     _ToolCheck("nuclei", False, "sudo apt install nuclei",
                "template-based vuln scanner"),
+    _ToolCheck("gau", False,
+               "download from github.com/lc/gau releases",
+               "passive archived-URL discovery"),
 )
 
 
