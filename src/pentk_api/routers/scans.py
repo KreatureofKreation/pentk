@@ -22,6 +22,7 @@ from pentk_runner.runner import ScanRunner, SubscriberQueue
 from pentk_runner.tools.ffuf import FfufArgs, FfufWrapper
 from pentk_runner.tools.gau import GauArgs, GauWrapper
 from pentk_runner.tools.gobuster import GobusterArgs, GobusterWrapper
+from pentk_runner.tools.gowitness import GowitnessArgs, GowitnessWrapper
 from pentk_runner.tools.httpx_tool import HttpxArgs, HttpxWrapper
 from pentk_runner.tools.listener import ListenerArgs, ListenerWrapper
 from pentk_runner.tools.msfvenom import MsfvenomArgs, MsfvenomWrapper
@@ -52,6 +53,7 @@ WRAPPERS = {
     "nikto": NiktoWrapper(),
     "nuclei": NucleiWrapper(),
     "gau": GauWrapper(),
+    "gowitness": GowitnessWrapper(),
 }
 
 # In-process registry of subscriber queues, keyed by scan_id.
@@ -81,6 +83,7 @@ _ARGS_BUILDERS = {
     "nikto": NiktoArgs,
     "nuclei": NucleiArgs,
     "gau": GauArgs,
+    "gowitness": GowitnessArgs,
 }
 
 
@@ -133,10 +136,11 @@ def start_scan(
 
     wrapper = WRAPPERS[body.tool]
     raw_args = dict(body.args)
-    if body.tool == "msfvenom":
+    if body.tool in ("msfvenom", "gowitness"):
         # Always pin to the URL/body engagement_id. setdefault would let the
         # client smuggle a different engagement_id in args and have the wrapper
-        # write payloads to one engagement while the Scan row points at another.
+        # write artifacts (payloads / screenshots) to one engagement while the
+        # Scan row points at another.
         raw_args["engagement_id"] = body.engagement_id
     args = _build_args(body.tool, raw_args)
     try:
@@ -225,6 +229,19 @@ def download_scan_payload(sid: int, session: Session = Depends(get_session)):
         filename=p.name,
         media_type="application/octet-stream",
     )
+
+
+@router.get("/engagements/{eid}/gowitness/{name}")
+def get_gowitness_screenshot(eid: int, name: str):
+    """Serve a gowitness PNG for an engagement. Path-guarded: name must be a
+    bare filename resolving under the engagement's gowitness dir."""
+    if "/" in name or "\\" in name or ".." in name:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "invalid name")
+    root = (_resolve_home() / "screenshots" / "gowitness" / str(eid)).resolve()
+    p = (root / name).resolve()
+    if not _is_under(p, root) or not p.is_file():
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "screenshot not found")
+    return FileResponse(path=str(p), media_type="image/png")
 
 
 @ws_router.websocket("/ws/scans/{sid}")

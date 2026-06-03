@@ -53,6 +53,7 @@
     <button data-tab="httpx" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">httpx</button>
     <button data-tab="nikto" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">nikto</button>
     <button data-tab="nuclei" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">nuclei</button>
+    <button data-tab="gowitness" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">gowitness</button>
     <button data-tab="revshell" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">Generate revshell</button>
     <button data-tab="msfvenom" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">Generate msfvenom</button>
     <button data-tab="listener" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">Listener</button>
@@ -185,6 +186,7 @@
             <label class="flex items-center gap-2"><input type="checkbox" data-stage="gobuster" checked> gobuster</label>
             <label class="flex items-center gap-2"><input type="checkbox" data-stage="nikto"> nikto (slow)</label>
             <label class="flex items-center gap-2"><input type="checkbox" data-stage="nuclei"> nuclei (slow)</label>
+            <label class="flex items-center gap-2"><input type="checkbox" data-stage="gowitness" checked> gowitness (screenshots)</label>
           </div>
           <span class="text-xs text-slate-500 block mt-1">nmap always runs. Stages run in a fixed logical order regardless of checks.</span>
         </fieldset>
@@ -729,6 +731,47 @@
       <details class="hidden" id="nuclei-output-details">
         <summary class="text-sm cursor-pointer text-slate-600">Raw nuclei JSONL (advanced)</summary>
         <pre id="nuclei-output" class="term mt-2"></pre>
+      </details>
+    </section>
+
+    <!-- gowitness -->
+    <section data-pane="gowitness" class="hidden space-y-3">
+      <h2 class="text-xl font-semibold">gowitness</h2>
+      <details class="bg-amber-50 border border-amber-200 rounded p-3 text-sm">
+        <summary class="font-medium cursor-pointer py-2">What does gowitness do?</summary>
+        <h4 class="font-semibold mt-3 mb-1">What it does</h4>
+        <p>Loads a URL in a real (headless) browser and saves a screenshot. When you've found dozens of live hosts/paths, screenshots let your eye spot a login panel, a default-install page, or a broken site in seconds — far faster than reading URLs. Visual triage.</p>
+        <h4 class="font-semibold mt-3 mb-1">When to use it</h4>
+        <p>After nmap/httpx/ffuf give you live web targets. Run it last to get a contact-sheet of every door, so you know which to walk up to first. In Auto-recon it screenshots every discovered web URL into the Findings summary grid.</p>
+        <h4 class="font-semibold mt-3 mb-1">Reading the output</h4>
+        <ul class="list-disc list-inside space-y-1">
+          <li>A thumbnail per URL — click to open full size. Caption shows the URL + HTTP status.</li>
+          <li>Blank/empty thumbnail = the page didn't render (timeout, JS-only, or blocked).</li>
+        </ul>
+        <h4 class="font-semibold mt-3 mb-1">Try this first</h4>
+        <div class="space-y-2"><p><span class="font-medium">Local:</span> <code>http://dvwa</code>, Origin Direct → a screenshot of the DVWA login. (Headless Chrome over Tor is slow/flaky — use Direct for lab targets.)</p></div>
+      </details>
+      <form id="gowitness-form" class="space-y-2">
+        <label class="block text-sm">
+          <span class="font-medium">Target URL</span>
+          <input name="target_url" required placeholder="http://10.0.0.5" class="block border rounded px-2 py-1 w-full font-mono">
+          <span class="text-xs text-slate-500 block mt-0.5">Full URL to screenshot.</span>
+        </label>
+        <label class="block text-sm">
+          <span class="font-medium">Origin</span>
+          <select name="egress" class="block border rounded px-2 py-1 w-full">
+            <option value="direct" selected>Direct (recommended for screenshots)</option>
+            <option value="privado">Tor / SOCKS5 (slow/flaky for headless chrome)</option>
+          </select>
+        </label>
+        <div id="gowitness-cmd-preview" class="hidden bg-slate-900 text-slate-100 font-mono text-xs p-2 rounded"></div>
+        <button class="bg-green-600 text-white px-3 py-2 rounded">Run gowitness</button>
+      </form>
+      <div id="gowitness-status" class="hidden border rounded p-3 bg-white"></div>
+      <div id="gowitness-findings" class="hidden"></div>
+      <details class="hidden" id="gowitness-output-details">
+        <summary class="text-sm cursor-pointer text-slate-600">Raw gowitness JSONL (advanced)</summary>
+        <pre id="gowitness-output" class="term mt-2"></pre>
       </details>
     </section>
 

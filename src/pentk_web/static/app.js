@@ -495,6 +495,17 @@ wireToolForm("gau", "gau-form", "gau-status", "gau-output", "gau-cmd-preview", (
   outputDetailsId: "gau-output-details",
 });
 
+wireToolForm("gowitness", "gowitness-form", "gowitness-status", "gowitness-output", "gowitness-cmd-preview", (f) => ({
+  engagement_id: activeEngagementId(),
+  tool: "gowitness",
+  egress: f.egress.value,
+  args: { target_url: f.target_url.value.trim() },  // engagement_id injected server-side
+}), {
+  findingsContainerId: "gowitness-findings",
+  findingsRenderer: renderScreenshots,
+  outputDetailsId: "gowitness-output-details",
+});
+
 wireToolForm("wafw00f", "wafw00f-form", "wafw00f-status", "wafw00f-output", "wafw00f-cmd-preview", (f) => ({
   engagement_id: activeEngagementId(),
   tool: "wafw00f",
@@ -947,10 +958,39 @@ function reconBuildWebUrls(target, findings) {
   return urls;
 }
 
+// Build <figure> cells for gowitness screenshot findings (deduped by file).
+// Images are served per-engagement from /api/engagements/<eid>/gowitness/<file>.
+function reconScreenshotCellsHTML(findings) {
+  const eid = activeEngagementId();
+  const seen = new Set();
+  const cells = [];
+  for (const f of findings) {
+    if (f.kind !== "screenshot") continue;
+    const d = f.data || {};
+    if (!d.file || seen.has(d.file)) continue;
+    seen.add(d.file);
+    const src = `/api/engagements/${eid}/gowitness/${encodeURIComponent(d.file)}`;
+    const host = String(d.url || "").replace(/^https?:\/\//, "");
+    cells.push(`<figure class="border rounded p-1 bg-white">
+      <a href="${src}" target="_blank" rel="noopener"><img src="${src}" alt="${escapeHtml(host)}" class="w-full h-32 object-cover object-top rounded bg-slate-100"></a>
+      <figcaption class="text-xs p-1 truncate" title="${escapeHtml(String(d.url || ""))}">${escapeHtml(host || "?")} (${escapeHtml(String(d.status ?? "?"))})</figcaption>
+    </figure>`);
+  }
+  return cells;
+}
+
+function renderScreenshots(findings, container) {
+  const cells = reconScreenshotCellsHTML(findings);
+  container.innerHTML = cells.length
+    ? `<div class="grid grid-cols-2 sm:grid-cols-3 gap-2">${cells.join("")}</div>`
+    : '<div class="text-sm text-slate-500">No screenshots captured.</div>';
+}
+
 function reconSummarize(tool, findings) {
   const count = (k) => findings.filter(f => f.kind === k).length;
   if (tool === "nmap") return `${count("open_port")} open ports`;
   if (tool === "subfinder") return `${count("subdomain")} subdomains`;
+  if (tool === "gowitness") return `${count("screenshot")} screenshots`;
   if (tool === "whatweb") {
     const techs = findings.filter(f => f.kind === "web_technology").map(f => f.data && f.data.plugin).filter(Boolean);
     return techs.length ? techs.slice(0, 6).join(", ") : "no tech identified";
@@ -975,6 +1015,7 @@ function reconRenderFindings(findings, container) {
       case "web_finding": return d.message;
       case "vulnerability": return `[${d.severity}] ${d.name} — ${d.matched_at ?? ""}`.trim();
       case "archived_url": return d.url;
+      case "screenshot": return `${d.url} (${d.status ?? "?"})`;
       default: return JSON.stringify(d);
     }
   };
@@ -1068,6 +1109,8 @@ function renderReconReport(findings) {
   lines.push(row("Web issues (nikto)",
     `${web.length}${missingHeaders ? ` · ${missingHeaders} missing security headers` : ""}`));
   if (archived.length) lines.push(row("Archived URLs (gau)", String(archived.length)));
+  const shots = byKind("screenshot");
+  if (shots.length) lines.push(row("Screenshots (gowitness)", String(shots.length)));
 
   let exploitList = "";
   if (exploits.length) {
@@ -1103,8 +1146,15 @@ function renderReconReport(findings) {
     archivedList = `<details class="mt-1"><summary class="text-xs cursor-pointer text-slate-500">archived URLs (${archived.length})${more}</summary><ul class="list-disc list-inside mt-1">${items}</ul></details>`;
   }
 
+  // Screenshot contact-sheet (gowitness) — the visual-triage capstone.
+  let shotsGrid = "";
+  if (shots.length) {
+    const cells = reconScreenshotCellsHTML(shots);
+    shotsGrid = `<details class="mt-2" open><summary class="text-xs cursor-pointer text-slate-500">screenshots (${cells.length})</summary><div class="grid grid-cols-2 sm:grid-cols-3 gap-2 mt-1">${cells.join("")}</div></details>`;
+  }
+
   el.className = "bg-white border-2 border-slate-300 rounded p-3 space-y-1 text-sm";
-  el.innerHTML = `<h3 class="font-semibold text-base mb-1">Findings summary</h3>${lines.join("")}${exploitList}${pathsList}${archivedList}`;
+  el.innerHTML = `<h3 class="font-semibold text-base mb-1">Findings summary</h3>${lines.join("")}${exploitList}${pathsList}${archivedList}${shotsGrid}`;
 }
 
 async function runReconChain({ target, ports, timing, egress, eid, stages }) {
@@ -1212,6 +1262,11 @@ async function runReconChain({ target, ports, timing, egress, eid, stages }) {
       const res = await runScanAsync({ engagement_id: eid, tool: "nuclei", egress, args: { target: url, severity: "medium,high,critical" } });
       r.done(res.status, res.findings, "nuclei"); collect(res.findings);
       totalVulns += res.findings.filter(f => f.kind === "vulnerability").length;
+    }
+    if (on("gowitness")) {
+      const r = addReconStageRow(`gowitness · ${url}`); r.start();
+      const res = await runScanAsync({ engagement_id: eid, tool: "gowitness", egress, args: { target_url: url } });
+      r.done(res.status, res.findings, "gowitness"); collect(res.findings);
     }
   }
 
