@@ -1062,8 +1062,25 @@ function renderReconReport(findings) {
     exploitList = `<details class="mt-1"><summary class="text-xs cursor-pointer text-slate-500">exploit refs</summary><ul class="list-disc list-inside mt-1">${items}</ul></details>`;
   }
 
+  // Discovered paths from ffuf + gobuster (http_endpoint), deduped, with status.
+  let pathsList = "";
+  const endpoints = byKind("http_endpoint");
+  if (endpoints.length) {
+    const seen = new Set();
+    const items = [];
+    for (const f of endpoints) {
+      const d = f.data || {};
+      const where = d.url || d.path || "?";
+      const label = `${where} (${d.status ?? "?"})`;
+      if (seen.has(label)) continue;
+      seen.add(label);
+      items.push(`<li class="font-mono text-xs break-all">${escapeHtml(label)}</li>`);
+    }
+    pathsList = `<details class="mt-1" open><summary class="text-xs cursor-pointer text-slate-500">paths (${items.length})</summary><ul class="list-disc list-inside mt-1">${items.join("")}</ul></details>`;
+  }
+
   el.className = "bg-white border-2 border-slate-300 rounded p-3 space-y-1 text-sm";
-  el.innerHTML = `<h3 class="font-semibold text-base mb-1">Findings summary</h3>${lines.join("")}${exploitList}`;
+  el.innerHTML = `<h3 class="font-semibold text-base mb-1">Findings summary</h3>${lines.join("")}${exploitList}${pathsList}`;
 }
 
 async function runReconChain({ target, ports, timing, egress, eid, stages }) {
