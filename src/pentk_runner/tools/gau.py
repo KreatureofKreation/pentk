@@ -43,7 +43,8 @@ class GauWrapper:
         findings: list[Finding] = []
         for line in raw_stdout.splitlines():
             url = line.strip()
-            if not url or url in seen:
+            # Only real URLs — guards against any log/banner line leaking to stdout.
+            if not url.startswith(("http://", "https://")) or url in seen:
                 continue
             seen.add(url)
             findings.append(Finding(kind="archived_url", data={"url": url}))

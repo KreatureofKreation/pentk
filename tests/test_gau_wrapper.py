@@ -42,5 +42,15 @@ def test_parse_output_dedupes_urls():
     assert all(f.kind == "archived_url" for f in findings)
 
 
+def test_parse_output_skips_non_url_lines():
+    # A log/banner line that isn't a URL must not become a finding.
+    raw = (
+        'time="2026-06-03T09:12:10Z" level=warning msg="error reading config"\n'
+        "https://example.com/real\n"
+    )
+    findings = GauWrapper().parse_output(raw, "")
+    assert [f.data["url"] for f in findings] == ["https://example.com/real"]
+
+
 def test_parse_output_empty():
     assert GauWrapper().parse_output("", "") == []
