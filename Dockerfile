@@ -37,6 +37,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         httpx-toolkit \
         nikto \
         nuclei \
+        gowitness \
+        chromium \
         python3 \
         python3-venv \
         python3-pip \
