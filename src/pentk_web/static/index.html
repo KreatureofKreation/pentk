@@ -56,6 +56,7 @@
     <button data-tab="nuclei" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">nuclei</button>
     <button data-tab="gowitness" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">gowitness</button>
     <button data-tab="sqlmap" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">sqlmap</button>
+    <button data-tab="hydra" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">hydra</button>
     <button data-tab="revshell" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">Generate revshell</button>
     <button data-tab="msfvenom" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">Generate msfvenom</button>
     <button data-tab="listener" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">Listener</button>
@@ -817,6 +818,78 @@
       <details class="hidden" id="gowitness-output-details">
         <summary class="text-sm cursor-pointer text-slate-600">Raw gowitness JSONL (advanced)</summary>
         <pre id="gowitness-output" class="term mt-2"></pre>
+      </details>
+    </section>
+
+    <!-- hydra -->
+    <section data-pane="hydra" class="hidden space-y-3">
+      <h2 class="text-xl font-semibold">hydra <span class="text-sm font-normal text-slate-500">(login brute-force)</span></h2>
+      <div class="bg-red-50 border border-red-300 text-red-800 rounded p-2 text-sm">⚠ Active attack — only run against systems you own or are authorised to test. Brute-forcing can lock accounts.</div>
+      <details class="bg-amber-50 border border-amber-200 rounded p-3 text-sm">
+        <summary class="font-medium cursor-pointer py-2">What does hydra do?</summary>
+        <h4 class="font-semibold mt-3 mb-1">What it does</h4>
+        <p>Tries many username/password combinations against a login until one works. Supports ssh, ftp, and web login forms (GET or POST).</p>
+        <h4 class="font-semibold mt-3 mb-1">When to use it</h4>
+        <p>When you have a login and a candidate user/password list. Use one fixed value + a list, or two lists. Wordlists must live under SecLists (<code>/usr/share/seclists</code>) or <code>/data/wordlists</code>.</p>
+        <h4 class="font-semibold mt-3 mb-1">Web forms</h4>
+        <p>For a web form, give the form path, the POST/GET body with <code>^USER^</code>/<code>^PASS^</code> placeholders, and a string that appears <em>only on failure</em>. Authenticated pages (like DVWA) also need a session Cookie.</p>
+        <h4 class="font-semibold mt-3 mb-1">Try this first</h4>
+        <div class="space-y-2"><p><span class="font-medium">Lab (DVWA brute module):</span> service <code>http-get-form</code>, host <code>dvwa</code>, path <code>/vulnerabilities/brute/</code>, body <code>username=^USER^&amp;password=^PASS^&amp;Login=Login</code>, fail <code>incorrect</code>, cookie <code>PHPSESSID=&lt;yours&gt;; security=low</code>, username <code>admin</code>, password-list a small list containing <code>password</code>.</p></div>
+      </details>
+      <form id="hydra-form" class="space-y-2">
+        <label class="block text-sm">
+          <span class="font-medium">Service</span>
+          <select name="service" class="block border rounded px-2 py-1 w-full">
+            <option value="ssh">ssh</option>
+            <option value="ftp">ftp</option>
+            <option value="http-get-form">http-get-form</option>
+            <option value="http-post-form">http-post-form</option>
+          </select>
+        </label>
+        <div class="grid grid-cols-2 gap-2">
+          <label class="block text-sm"><span class="font-medium">Host</span>
+            <input name="host" required placeholder="dvwa  or  10.0.0.5" class="block border rounded px-2 py-1 w-full font-mono"></label>
+          <label class="block text-sm"><span class="font-medium">Port (optional)</span>
+            <input name="port" placeholder="22" class="block border rounded px-2 py-1 w-full font-mono"></label>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <label class="block text-sm"><span class="font-medium">Username (single)</span>
+            <input name="username" placeholder="admin" class="block border rounded px-2 py-1 w-full font-mono"></label>
+          <label class="block text-sm"><span class="font-medium">…or user list</span>
+            <input name="userlist" placeholder="/usr/share/seclists/Usernames/top-usernames-shortlist.txt" class="block border rounded px-2 py-1 w-full font-mono"></label>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <label class="block text-sm"><span class="font-medium">Password (single)</span>
+            <input name="password" placeholder="password" class="block border rounded px-2 py-1 w-full font-mono"></label>
+          <label class="block text-sm"><span class="font-medium">…or password list</span>
+            <input name="passlist" placeholder="/usr/share/seclists/Passwords/Common-Credentials/10-million-password-list-top-100.txt" class="block border rounded px-2 py-1 w-full font-mono"></label>
+        </div>
+        <p class="text-xs text-slate-500">Web-form fields (only for http-get-form / http-post-form):</p>
+        <label class="block text-sm"><span class="font-medium">Form path</span>
+          <input name="form_path" placeholder="/vulnerabilities/brute/" class="block border rounded px-2 py-1 w-full font-mono"></label>
+        <label class="block text-sm"><span class="font-medium">Form body</span>
+          <input name="form_body" placeholder="username=^USER^&amp;password=^PASS^&amp;Login=Login" class="block border rounded px-2 py-1 w-full font-mono"></label>
+        <div class="grid grid-cols-2 gap-2">
+          <label class="block text-sm"><span class="font-medium">Failure string</span>
+            <input name="form_fail" placeholder="incorrect" class="block border rounded px-2 py-1 w-full font-mono"></label>
+          <label class="block text-sm"><span class="font-medium">Cookie (optional)</span>
+            <input name="cookie" placeholder="PHPSESSID=...; security=low" class="block border rounded px-2 py-1 w-full font-mono"></label>
+        </div>
+        <label class="block text-sm">
+          <span class="font-medium">Origin</span>
+          <select name="egress" class="block border rounded px-2 py-1 w-full">
+            <option value="privado" selected>Tor / SOCKS5</option>
+            <option value="direct">Direct</option>
+          </select>
+        </label>
+        <div id="hydra-cmd-preview" class="hidden bg-slate-900 text-slate-100 font-mono text-xs p-2 rounded"></div>
+        <button class="bg-green-600 text-white px-3 py-2 rounded">Run hydra</button>
+      </form>
+      <div id="hydra-status" class="hidden border rounded p-3 bg-white"></div>
+      <div id="hydra-findings" class="hidden"></div>
+      <details class="hidden" id="hydra-output-details">
+        <summary class="text-sm cursor-pointer text-slate-600">Raw hydra output (advanced)</summary>
+        <pre id="hydra-output" class="term mt-2"></pre>
       </details>
     </section>
 
