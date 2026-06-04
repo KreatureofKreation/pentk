@@ -38,6 +38,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         nikto \
         nuclei \
         sqlmap \
+        hydra \
         gowitness \
         chromium \
         python3 \

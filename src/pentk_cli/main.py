@@ -98,6 +98,8 @@ _TOOLS: tuple[_ToolCheck, ...] = (
                "template-based vuln scanner"),
     _ToolCheck("sqlmap", False, "sudo apt install sqlmap",
                "SQL-injection automation (adversarial)"),
+    _ToolCheck("hydra", False, "sudo apt install hydra",
+               "online login brute-forcer (adversarial)"),
     _ToolCheck("gau", False,
                "download from github.com/lc/gau releases",
                "passive archived-URL discovery"),
