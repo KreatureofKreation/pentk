@@ -16,6 +16,10 @@
     .scan-progress.error .bar{width:100%;background:#dc2626;animation:none;}
     .scan-progress .label{font-size:.75rem;color:#475569;font-variant-numeric:tabular-nums;white-space:nowrap;}
     @keyframes pentk-indeterminate{0%{margin-left:-40%;}100%{margin-left:100%;}}
+    /* Adversarial tabs: red accent that survives the active bg-slate-200 toggle. */
+    .adv-tab{color:#b91c1c;box-shadow:inset 3px 0 0 #ef4444;}
+    .nav-group-label{align-self:center;padding:0 .5rem 0 .75rem;margin-left:.25rem;border-left:1px solid #e2e8f0;font-size:10px;line-height:1;text-transform:uppercase;letter-spacing:.05em;color:#94a3b8;}
+    .nav-group-label.adv{color:#ef4444;border-left-color:#fecaca;}
   </style>
 </head>
 <body class="bg-slate-100 text-slate-900 min-h-screen">
@@ -38,31 +42,45 @@
     </label>
   </header>
 
-  <nav class="bg-white border-b px-4 py-2 flex gap-2 overflow-x-auto whitespace-nowrap">
+  <nav class="bg-white border-b px-4 py-2 flex gap-2 overflow-x-auto whitespace-nowrap items-stretch">
     <button data-tab="dashboard" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">Dashboard</button>
     <button data-tab="engagements" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">Engagements</button>
     <button data-tab="recon" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">Auto-recon</button>
-    <button data-tab="scan" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">Run nmap</button>
-    <button data-tab="ffuf" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">Run ffuf</button>
-    <button data-tab="gobuster" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">Run gobuster</button>
-    <button data-tab="searchsploit" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">searchsploit</button>
-    <button data-tab="whatweb" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">Run whatweb</button>
-    <button data-tab="wafw00f" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">wafw00f</button>
-    <button data-tab="subfinder" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">Run subfinder</button>
-    <button data-tab="gau" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">gau</button>
+
+    <span class="nav-group-label">recon · passive</span>
     <button data-tab="internetdb" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">InternetDB</button>
+    <button data-tab="subfinder" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">subfinder</button>
+    <button data-tab="gau" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">gau</button>
+
+    <span class="nav-group-label">recon · active</span>
+    <button data-tab="scan" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">nmap</button>
+    <button data-tab="whatweb" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">whatweb</button>
     <button data-tab="httpx" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">httpx</button>
+    <button data-tab="wafw00f" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">wafw00f</button>
+
+    <span class="nav-group-label">content</span>
+    <button data-tab="ffuf" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">ffuf</button>
+    <button data-tab="gobuster" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">gobuster</button>
+
+    <span class="nav-group-label">vuln</span>
+    <button data-tab="searchsploit" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">searchsploit</button>
     <button data-tab="nikto" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">nikto</button>
     <button data-tab="nuclei" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">nuclei</button>
+
+    <span class="nav-group-label">visual</span>
     <button data-tab="gowitness" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">gowitness</button>
-    <button data-tab="sqlmap" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">sqlmap</button>
-    <button data-tab="hydra" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">hydra</button>
-    <button data-tab="dalfox" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">dalfox</button>
-    <button data-tab="revshell" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">Generate revshell</button>
-    <button data-tab="msfvenom" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">Generate msfvenom</button>
-    <button data-tab="listener" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">Listener</button>
-    <button data-tab="loot" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">Loot</button>
     <button data-tab="shots" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">Screenshots</button>
+
+    <span class="nav-group-label adv">⚠ adversarial</span>
+    <button data-tab="sqlmap" class="tab-btn adv-tab shrink-0 px-3 py-2 rounded font-medium">sqlmap</button>
+    <button data-tab="hydra" class="tab-btn adv-tab shrink-0 px-3 py-2 rounded font-medium">hydra</button>
+    <button data-tab="dalfox" class="tab-btn adv-tab shrink-0 px-3 py-2 rounded font-medium">dalfox</button>
+    <button data-tab="revshell" class="tab-btn adv-tab shrink-0 px-3 py-2 rounded font-medium">revshell</button>
+    <button data-tab="msfvenom" class="tab-btn adv-tab shrink-0 px-3 py-2 rounded font-medium">msfvenom</button>
+    <button data-tab="listener" class="tab-btn adv-tab shrink-0 px-3 py-2 rounded font-medium">Listener</button>
+
+    <span class="nav-group-label">data</span>
+    <button data-tab="loot" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">Loot</button>
     <button data-tab="glossary" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">Glossary</button>
   </nav>
 
