@@ -100,6 +100,8 @@ _TOOLS: tuple[_ToolCheck, ...] = (
                "SQL-injection automation (adversarial)"),
     _ToolCheck("hydra", False, "sudo apt install hydra",
                "online login brute-forcer (adversarial)"),
+    _ToolCheck("dalfox", False, "sudo apt install dalfox",
+               "XSS scanner (adversarial)"),
     _ToolCheck("gau", False,
                "download from github.com/lc/gau releases",
                "passive archived-URL discovery"),

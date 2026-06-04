@@ -39,6 +39,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         nuclei \
         sqlmap \
         hydra \
+        dalfox \
         gowitness \
         chromium \
         python3 \
