@@ -860,6 +860,11 @@
       </details>
       <form id="dalfox-form" class="space-y-2">
         <label class="block text-sm">
+          <span class="font-medium">From recon</span>
+          <select id="dalfox-recon-pick" class="block border rounded px-2 py-1 w-full text-xs font-mono"><option value="">— from recon —</option></select>
+          <span class="text-xs text-slate-500 block mt-0.5">Pick a URL discovered by Auto-recon (fills the field below).</span>
+        </label>
+        <label class="block text-sm">
           <span class="font-medium">Target URL (with a parameter)</span>
           <input name="target_url" required placeholder="http://dvwa/vulnerabilities/xss_r/?name=test" class="block border rounded px-2 py-1 w-full font-mono">
         </label>
@@ -906,6 +911,11 @@
         <div class="space-y-2"><p><span class="font-medium">Lab (DVWA brute module):</span> service <code>http-get-form</code>, host <code>dvwa</code>, path <code>/vulnerabilities/brute/</code>, body <code>username=^USER^&amp;password=^PASS^&amp;Login=Login</code>, fail <code>incorrect</code>, cookie <code>PHPSESSID=&lt;yours&gt;; security=low</code>, username <code>admin</code>, password-list a small list containing <code>password</code>.</p></div>
       </details>
       <form id="hydra-form" class="space-y-2">
+        <label class="block text-sm">
+          <span class="font-medium">From recon</span>
+          <select id="hydra-recon-pick" class="block border rounded px-2 py-1 w-full text-xs font-mono"><option value="">— from recon (ssh/ftp) —</option></select>
+          <span class="text-xs text-slate-500 block mt-0.5">Pick an ssh/ftp service discovered by Auto-recon (fills service/host/port).</span>
+        </label>
         <label class="block text-sm">
           <span class="font-medium">Service</span>
           <select name="service" class="block border rounded px-2 py-1 w-full">
@@ -982,6 +992,11 @@
         <div class="space-y-2"><p><span class="font-medium">Lab (DVWA):</span> URL <code>http://dvwa/vulnerabilities/sqli/?id=1&amp;Submit=Submit</code>, cookie <code>PHPSESSID=&lt;yours&gt;; security=low</code>.</p></div>
       </details>
       <form id="sqlmap-form" class="space-y-2">
+        <label class="block text-sm">
+          <span class="font-medium">From recon</span>
+          <select id="sqlmap-recon-pick" class="block border rounded px-2 py-1 w-full text-xs font-mono"><option value="">— from recon —</option></select>
+          <span class="text-xs text-slate-500 block mt-0.5">Pick a URL discovered by Auto-recon (fills the field below).</span>
+        </label>
         <label class="block text-sm">
           <span class="font-medium">Target URL (with a parameter)</span>
           <input name="target_url" required placeholder="http://dvwa/vulnerabilities/sqli/?id=1&amp;Submit=Submit" class="block border rounded px-2 py-1 w-full font-mono">
