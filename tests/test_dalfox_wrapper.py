@@ -6,6 +6,12 @@ from pentk_runner.tools.dalfox import DalfoxArgs, DalfoxWrapper
 URL = "http://dvwa/vulnerabilities/xss_r/?name=test"
 
 
+def test_wrapper_declares_findings_exit_code_ok():
+    # dalfox exits 1 on findings; the runner must treat that as success.
+    assert 1 in DalfoxWrapper.ok_exit_codes
+    assert 0 in DalfoxWrapper.ok_exit_codes
+
+
 def test_build_command_basic():
     cmd = DalfoxWrapper().build_command(
         DalfoxArgs(target_url=URL), egress="direct", proxy=None)

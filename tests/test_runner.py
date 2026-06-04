@@ -55,6 +55,31 @@ def test_runner_marks_error_on_nonzero_exit(db_session, queued_scan):
     assert queued_scan.exit_code == 42
 
 
+def test_runner_respects_wrapper_ok_exit_codes(db_session, queued_scan):
+    """A wrapper can declare non-zero exit codes that still mean success
+    (e.g. dalfox exits 1 when it finds XSS)."""
+
+    class FakeWrapper:
+        name = "fake"
+        ok_exit_codes = (0, 1)
+        def build_command(self, args, egress, proxy):
+            return ["sh", "-c", "exit 1"]
+        def parse_output(self, raw_stdout, raw_stderr):
+            return []
+
+    runner = ScanRunner(session_factory=lambda: db_session)
+    asyncio.run(runner.run(
+        scan_id=queued_scan.id,
+        cmd=["sh", "-c", "exit 1"],
+        subscriber=SubscriberQueue(),
+        wrapper=FakeWrapper(),
+        wrapper_args=None,
+    ))
+    db_session.refresh(queued_scan)
+    assert queued_scan.exit_code == 1
+    assert queued_scan.status == "done"
+
+
 def test_runner_handles_missing_binary(db_session, queued_scan):
     runner = ScanRunner(session_factory=lambda: db_session)
     asyncio.run(runner.run(

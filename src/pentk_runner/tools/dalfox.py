@@ -50,6 +50,9 @@ class DalfoxArgs:
 
 class DalfoxWrapper:
     name = "dalfox"
+    # dalfox exits 1 when it FINDS XSS (0 = clean) — both are successful runs,
+    # so the runner shouldn't mark a scan that found a vuln as "error".
+    ok_exit_codes = (0, 1)
 
     def build_command(self, args: DalfoxArgs, egress: str, proxy: ProxyConfig | None) -> list[str]:
         url = _validate_url(args.target_url)

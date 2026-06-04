@@ -95,7 +95,10 @@ class ScanRunner:
         )
         rc = await proc.wait()
         scan.exit_code = rc
-        scan.status = "done" if rc == 0 else "error"
+        # Some scanners (e.g. dalfox) exit non-zero to signal "findings present",
+        # not failure. A wrapper may declare which exit codes count as success.
+        ok_codes = getattr(wrapper, "ok_exit_codes", (0,))
+        scan.status = "done" if rc in ok_codes else "error"
         scan.finished_at = utcnow()
         session.commit()
 
