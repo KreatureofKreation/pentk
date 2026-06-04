@@ -55,6 +55,7 @@
     <button data-tab="nikto" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">nikto</button>
     <button data-tab="nuclei" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">nuclei</button>
     <button data-tab="gowitness" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">gowitness</button>
+    <button data-tab="sqlmap" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">sqlmap</button>
     <button data-tab="revshell" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">Generate revshell</button>
     <button data-tab="msfvenom" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">Generate msfvenom</button>
     <button data-tab="listener" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">Listener</button>
@@ -816,6 +817,63 @@
       <details class="hidden" id="gowitness-output-details">
         <summary class="text-sm cursor-pointer text-slate-600">Raw gowitness JSONL (advanced)</summary>
         <pre id="gowitness-output" class="term mt-2"></pre>
+      </details>
+    </section>
+
+    <!-- sqlmap -->
+    <section data-pane="sqlmap" class="hidden space-y-3">
+      <h2 class="text-xl font-semibold">sqlmap <span class="text-sm font-normal text-slate-500">(SQL injection)</span></h2>
+      <div class="bg-red-50 border border-red-300 text-red-800 rounded p-2 text-sm">⚠ Active attack — only run against systems you own or are authorised to test.</div>
+      <details class="bg-amber-50 border border-amber-200 rounded p-3 text-sm">
+        <summary class="font-medium cursor-pointer py-2">What does sqlmap do?</summary>
+        <h4 class="font-semibold mt-3 mb-1">What it does</h4>
+        <p>Automates finding and exploiting SQL-injection flaws in a web parameter. It confirms the hole, fingerprints the database engine, lists databases/tables, and — if you enable it — dumps row data. This is a real attack: it sends crafted payloads to the target.</p>
+        <h4 class="font-semibold mt-3 mb-1">When to use it</h4>
+        <p>After recon points at a parameter you suspect is injectable (e.g. <code>?id=1</code>). Confirm authorisation first. For DVWA, log in and paste the session cookie below with <code>security=low</code>.</p>
+        <h4 class="font-semibold mt-3 mb-1">Reading the output</h4>
+        <ul class="list-disc list-inside space-y-1">
+          <li>A <em>SQLi</em> row per injectable parameter: the injection types, the back-end DBMS, and the databases found.</li>
+          <li>With Dump enabled, you'll also see <code>db.table → N rows</code> summaries (the actual rows are in the raw output below, not stored as findings).</li>
+          <li>Nothing found = the parameter resisted every test (or you need the right cookie/POST data to reach it).</li>
+        </ul>
+        <h4 class="font-semibold mt-3 mb-1">Try this first</h4>
+        <div class="space-y-2"><p><span class="font-medium">Lab (DVWA):</span> URL <code>http://dvwa/vulnerabilities/sqli/?id=1&amp;Submit=Submit</code>, cookie <code>PHPSESSID=&lt;yours&gt;; security=low</code>.</p></div>
+      </details>
+      <form id="sqlmap-form" class="space-y-2">
+        <label class="block text-sm">
+          <span class="font-medium">Target URL (with a parameter)</span>
+          <input name="target_url" required placeholder="http://dvwa/vulnerabilities/sqli/?id=1&amp;Submit=Submit" class="block border rounded px-2 py-1 w-full font-mono">
+        </label>
+        <label class="block text-sm">
+          <span class="font-medium">POST data (optional)</span>
+          <input name="data" placeholder="id=1&amp;Submit=Submit" class="block border rounded px-2 py-1 w-full font-mono">
+          <span class="text-xs text-slate-500 block mt-0.5">Fill this to test a POST parameter instead of the URL query.</span>
+        </label>
+        <label class="block text-sm">
+          <span class="font-medium">Cookie (optional)</span>
+          <input name="cookie" placeholder="PHPSESSID=...; security=low" class="block border rounded px-2 py-1 w-full font-mono">
+          <span class="text-xs text-slate-500 block mt-0.5">Needed for authenticated pages like DVWA.</span>
+        </label>
+        <label class="flex items-center gap-2 text-sm">
+          <input type="checkbox" name="dump">
+          <span class="font-medium">Dump table rows</span>
+          <span class="text-xs text-red-700">(extracts real data — heavier, more intrusive)</span>
+        </label>
+        <label class="block text-sm">
+          <span class="font-medium">Origin</span>
+          <select name="egress" class="block border rounded px-2 py-1 w-full">
+            <option value="privado" selected>Tor / SOCKS5</option>
+            <option value="direct">Direct</option>
+          </select>
+        </label>
+        <div id="sqlmap-cmd-preview" class="hidden bg-slate-900 text-slate-100 font-mono text-xs p-2 rounded"></div>
+        <button class="bg-green-600 text-white px-3 py-2 rounded">Run sqlmap</button>
+      </form>
+      <div id="sqlmap-status" class="hidden border rounded p-3 bg-white"></div>
+      <div id="sqlmap-findings" class="hidden"></div>
+      <details class="hidden" id="sqlmap-output-details">
+        <summary class="text-sm cursor-pointer text-slate-600">Raw sqlmap output (advanced)</summary>
+        <pre id="sqlmap-output" class="term mt-2"></pre>
       </details>
     </section>
 
