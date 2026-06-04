@@ -689,6 +689,22 @@ function renderNmapFindings(findings, containerEl) {
     </table>`;
 }
 
+// Render hydra credential findings.
+function renderHydraFindings(findings, containerEl) {
+  if (!findings.length) {
+    containerEl.innerHTML = '<div class="text-sm text-slate-500">No valid credentials found.</div>';
+    return;
+  }
+  const rows = findings.map(f => {
+    const d = f.data || {};
+    return `<div class="border rounded p-2 bg-white font-mono text-sm">
+      <span class="text-red-700 font-semibold">CRED</span> · ${escapeHtml(d.service || "?")} ${escapeHtml(d.host || "")}:${escapeHtml(String(d.port ?? ""))}
+      · <b>${escapeHtml(d.username || "")}</b> : <b>${escapeHtml(d.password || "")}</b>
+    </div>`;
+  }).join("");
+  containerEl.innerHTML = rows;
+}
+
 // Render sqlmap sql_injection findings.
 function renderSqlmapFindings(findings, containerEl) {
   if (!findings.length) {
@@ -958,6 +974,29 @@ wireToolForm("sqlmap", "sqlmap-form", "sqlmap-status", "sqlmap-output", "sqlmap-
   findingsContainerId: "sqlmap-findings",
   findingsRenderer: renderSqlmapFindings,
   outputDetailsId: "sqlmap-output-details",
+});
+
+wireToolForm("hydra", "hydra-form", "hydra-status", "hydra-output", "hydra-cmd-preview", (f) => ({
+  engagement_id: activeEngagementId(),
+  tool: "hydra",
+  egress: f.egress.value,
+  args: {
+    service: f.service.value,
+    host: f.host.value.trim(),
+    port: f.port.value.trim() ? parseInt(f.port.value.trim(), 10) : null,
+    username: f.username.value.trim() || null,
+    userlist: f.userlist.value.trim() || null,
+    password: f.password.value.trim() || null,
+    passlist: f.passlist.value.trim() || null,
+    form_path: f.form_path.value.trim() || null,
+    form_body: f.form_body.value.trim() || null,
+    form_fail: f.form_fail.value.trim() || null,
+    cookie: f.cookie.value.trim() || null,
+  },
+}), {
+  findingsContainerId: "hydra-findings",
+  findingsRenderer: renderHydraFindings,
+  outputDetailsId: "hydra-output-details",
 });
 
 // --- auto-recon ----------------------------------------------------------
