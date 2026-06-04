@@ -6,6 +6,7 @@ import json
 import threading
 from pathlib import Path
 from typing import Optional
+from urllib.parse import urlparse
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, WebSocket, WebSocketDisconnect, status
 from fastapi.responses import FileResponse
@@ -211,6 +212,50 @@ def get_scan_findings(sid: int, session: Session = Depends(get_session)) -> list
         select(Finding).where(Finding.scan_id == sid).order_by(Finding.id)
     ).all()
     return [{"id": r.id, "kind": r.kind, "data": json.loads(r.data_json)} for r in rows]
+
+
+def _scan_target(scan: Scan):
+    try:
+        a = json.loads(scan.args_json)
+    except (ValueError, TypeError):
+        return None
+    if not isinstance(a, dict):
+        return None
+    for k in ("target", "ip", "domain"):
+        if a.get(k):
+            return a[k]
+    u = a.get("target_url")
+    if u:
+        return urlparse(u).hostname or u
+    return None
+
+
+@router.get("/engagements/{eid}/findings")
+def get_engagement_findings(eid: int, session: Session = Depends(get_session)) -> list[dict]:
+    """All findings across an engagement's scans, each tagged with the owning
+    scan's tool + target. Powers the adversarial-tab 'from recon' dropdowns and
+    (later) the PDF report."""
+    if session.get(Engagement, eid) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "engagement not found")
+    rows = session.execute(
+        select(Finding, Scan)
+        .join(Scan, Finding.scan_id == Scan.id)
+        .where(Scan.engagement_id == eid)
+        .order_by(Finding.id)
+    ).all()
+    out: list[dict] = []
+    for finding, scan in rows:
+        try:
+            data = json.loads(finding.data_json)
+        except (ValueError, TypeError):
+            data = {}
+        out.append({
+            "kind": finding.kind,
+            "data": data,
+            "tool": scan.tool,
+            "target": _scan_target(scan),
+        })
+    return out
 
 
 @router.get("/scans/{sid}/payload")
