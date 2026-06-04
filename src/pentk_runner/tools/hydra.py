@@ -91,11 +91,14 @@ class HydraWrapper:
             path = _clean("form_path", args.form_path)
             body = _clean("form_body", args.form_body)
             fail = _clean("form_fail", args.form_fail)
-            modstr = f"{path}:{body}:F={fail}"
+            # hydra requires the condition (F=) to be the LAST module field;
+            # optional headers (H=) must come before it, or hydra errors with
+            # "no valid optional parameter type given: F".
+            modstr = f"{path}:{body}"
             if args.cookie:
-                # Escape the colon in "Cookie:" so hydra doesn't treat it as a
-                # module-args field separator.
+                # Escape the colon in "Cookie:" so hydra doesn't split the field.
                 modstr += f":H=Cookie\\: {_clean('cookie', args.cookie)}"
+            modstr += f":F={fail}"
             cmd += [modstr]
 
         return apply_egress(cmd, egress, proxy)
