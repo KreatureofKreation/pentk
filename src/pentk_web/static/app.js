@@ -689,6 +689,29 @@ function renderNmapFindings(findings, containerEl) {
     </table>`;
 }
 
+// Render InternetDB findings (reused kinds) as a compact kind/detail table.
+function renderInternetdbFindings(findings, containerEl) {
+  if (!findings.length) {
+    containerEl.innerHTML = '<div class="text-sm text-slate-500">No Shodan data (private IP, or nothing indexed for it).</div>';
+    return;
+  }
+  const detail = (f) => {
+    const d = f.data || {};
+    switch (f.kind) {
+      case "open_port": return `port ${d.port}/tcp`;
+      case "vulnerability": return d.name;
+      case "subdomain": return d.name;
+      case "web_technology": return d.plugin;
+      case "web_finding": return d.message;
+      default: return JSON.stringify(d);
+    }
+  };
+  const rows = findings.map(f =>
+    `<tr class="border-t"><td class="px-2 py-1 font-mono text-xs">${escapeHtml(f.kind)}</td><td class="px-2 py-1 font-mono text-xs break-all">${escapeHtml(detail(f))}</td></tr>`
+  ).join("");
+  containerEl.innerHTML = `<table class="w-full text-sm"><tbody>${rows}</tbody></table>`;
+}
+
 // Render ffuf http_endpoint findings as a hit list inside `containerEl`.
 function renderFfufFindings(findings, containerEl) {
   if (!findings.length) {
@@ -888,6 +911,17 @@ $("#learn-close").addEventListener("click", () => {
   learnDrawer.classList.add("hidden");
 });
 
+wireToolForm("internetdb", "internetdb-form", "internetdb-status", "internetdb-output", "internetdb-cmd-preview", (f) => ({
+  engagement_id: activeEngagementId(),
+  tool: "internetdb",
+  egress: f.egress.value,
+  args: { ip: f.ip.value.trim() },
+}), {
+  findingsContainerId: "internetdb-findings",
+  findingsRenderer: renderInternetdbFindings,
+  outputDetailsId: "internetdb-output-details",
+});
+
 // --- auto-recon ----------------------------------------------------------
 const RECON_WEB_PORTS = new Set([80, 443, 8000, 8080, 8443, 8888]);
 const RECON_DEFAULT_WORDLIST = "/usr/share/seclists/Discovery/Web-Content/common.txt";
@@ -939,6 +973,7 @@ function reconIsInternal(t) {
   }
   return !t.includes("."); // single-label hostname like "dvwa"
 }
+function reconIsPublicIp(t) { return reconIsIPv4(t) && !reconIsInternal(t); }
 
 // From nmap open_port findings, build the web URLs to enumerate.
 function reconBuildWebUrls(target, findings) {
@@ -1166,6 +1201,18 @@ async function runReconChain({ target, ports, timing, egress, eid, stages }) {
   const all = [];
   const collect = (f) => { if (f && f.length) all.push(...f); };
   let totalPorts = 0, totalTechs = 0, totalPaths = 0, totalVulns = 0, totalExploits = 0;
+
+  // 0. InternetDB - no-touch Shodan intel. Public IP only; runs first.
+  if (on("internetdb")) {
+    if (reconIsPublicIp(target)) {
+      const row = addReconStageRow(`InternetDB · ${target}`);
+      row.start();
+      const res = await runScanAsync({ engagement_id: eid, tool: "internetdb", egress, args: { ip: target } });
+      row.done(res.status, res.findings, "internetdb"); collect(res.findings);
+    } else {
+      addReconNote("InternetDB skipped — needs a public IP (domain/lab targets aren't indexed).");
+    }
+  }
 
   // 1. subfinder — domains only, always direct.
   if (on("subfinder") && reconIsDomain(target)) {
