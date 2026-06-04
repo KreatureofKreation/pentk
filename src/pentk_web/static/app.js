@@ -689,6 +689,28 @@ function renderNmapFindings(findings, containerEl) {
     </table>`;
 }
 
+// Render sqlmap sql_injection findings.
+function renderSqlmapFindings(findings, containerEl) {
+  if (!findings.length) {
+    containerEl.innerHTML = '<div class="text-sm text-slate-500">No SQL injection found (or the right cookie/POST data is needed to reach the parameter).</div>';
+    return;
+  }
+  const rows = findings.map(f => {
+    const d = f.data || {};
+    const types = (d.types || []).join(", ");
+    const dbs = (d.dbs || []).join(", ");
+    const dumped = (d.dumped || []).join(", ");
+    return `<div class="border rounded p-2 bg-white space-y-1">
+      <div class="font-mono text-sm"><span class="text-red-700 font-semibold">SQLi</span> · param <b>${escapeHtml(d.param || "?")}</b> (${escapeHtml(d.place || "?")})</div>
+      <div class="text-xs text-slate-600">Types: ${escapeHtml(types)}</div>
+      ${d.dbms ? `<div class="text-xs text-slate-600">DBMS: ${escapeHtml(d.dbms)}</div>` : ""}
+      ${dbs ? `<div class="text-xs text-slate-600">Databases: ${escapeHtml(dbs)}</div>` : ""}
+      ${dumped ? `<div class="text-xs text-red-700">Dumped: ${escapeHtml(dumped)}</div>` : ""}
+    </div>`;
+  }).join("");
+  containerEl.innerHTML = rows;
+}
+
 // Render InternetDB findings (reused kinds) as a compact kind/detail table.
 function renderInternetdbFindings(findings, containerEl) {
   if (!findings.length) {
@@ -920,6 +942,22 @@ wireToolForm("internetdb", "internetdb-form", "internetdb-status", "internetdb-o
   findingsContainerId: "internetdb-findings",
   findingsRenderer: renderInternetdbFindings,
   outputDetailsId: "internetdb-output-details",
+});
+
+wireToolForm("sqlmap", "sqlmap-form", "sqlmap-status", "sqlmap-output", "sqlmap-cmd-preview", (f) => ({
+  engagement_id: activeEngagementId(),
+  tool: "sqlmap",
+  egress: f.egress.value,
+  args: {
+    target_url: f.target_url.value.trim(),
+    data: f.data.value.trim() || null,
+    cookie: f.cookie.value.trim() || null,
+    dump: f.dump.checked,
+  },
+}), {
+  findingsContainerId: "sqlmap-findings",
+  findingsRenderer: renderSqlmapFindings,
+  outputDetailsId: "sqlmap-output-details",
 });
 
 // --- auto-recon ----------------------------------------------------------
