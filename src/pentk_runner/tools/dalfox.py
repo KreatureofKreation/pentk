@@ -55,11 +55,13 @@ class DalfoxWrapper:
         url = _validate_url(args.target_url)
         host = urlparse(url).hostname or ""
         validate_target_address(host)
-        cmd: list[str] = ["dalfox", "url", url, "--format", "json", "--silence", "--no-color"]
+        # dalfox v3 (Rust): URL via -u, cookie via --cookies (v2 used a positional
+        # URL and -C). --format json wraps results as {"findings":[...]}.
+        cmd: list[str] = ["dalfox", "url", "-u", url, "--format", "json", "--silence", "--no-color"]
         if args.data is not None:
             cmd += ["--data", _clean("data", args.data)]
         if args.cookie is not None:
-            cmd += ["-C", _clean("cookie", args.cookie)]
+            cmd += ["--cookies", _clean("cookie", args.cookie)]
         # Go binary: proxychains can't wrap it. Use native --proxy for Tor.
         if egress == "privado":
             if proxy is None:
@@ -91,13 +93,16 @@ class DalfoxWrapper:
     @staticmethod
     def _extract_objects(raw: str) -> list:
         text = raw.strip()
-        # 1. whole output is a JSON array/object
+        # 1. whole output is JSON. dalfox v3 wraps results as {"findings":[...]};
+        #    v2 emitted a bare array. Handle both, plus a lone object.
         try:
             parsed = json.loads(text)
+            if isinstance(parsed, dict):
+                if isinstance(parsed.get("findings"), list):
+                    return parsed["findings"]
+                return [parsed]
             if isinstance(parsed, list):
                 return parsed
-            if isinstance(parsed, dict):
-                return [parsed]
         except json.JSONDecodeError:
             pass
         # 2. JSONL: one object per line

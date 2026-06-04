@@ -56,15 +56,13 @@ RUN curl -fsSL "https://github.com/lc/gau/releases/download/v${GAU_VERSION}/gau_
         | tar -xz -C /usr/local/bin gau \
     && chmod +x /usr/local/bin/gau
 
-# dalfox (XSS scanner) — not in Kali apt; pull the latest prebuilt release
-# binary (resolve the asset URL from the GitHub API so we never pin a stale
-# version).
-RUN set -eux; \
-    url="$(curl -fsSL https://api.github.com/repos/hahwul/dalfox/releases/latest \
-        | grep -oE 'https://[^\"]*dalfox[^\"]*linux_amd64\.tar\.gz' | head -n1)"; \
-    test -n "$url"; \
-    curl -fsSL "$url" | tar -xz -C /usr/local/bin dalfox; \
-    chmod +x /usr/local/bin/dalfox
+# dalfox (XSS scanner) — not in Kali apt; pull the prebuilt v3 release binary.
+# The v3 tarball extracts to dalfox-v<ver>-linux-x86_64/dalfox, so strip the
+# leading dir. Use the glibc x86_64 build (not -musl).
+ARG DALFOX_VERSION=3.0.2
+RUN curl -fsSL "https://github.com/hahwul/dalfox/releases/download/v${DALFOX_VERSION}/dalfox-v${DALFOX_VERSION}-linux-x86_64.tar.gz" \
+        | tar -xz -C /usr/local/bin --strip-components=1 "dalfox-v${DALFOX_VERSION}-linux-x86_64/dalfox" \
+    && chmod +x /usr/local/bin/dalfox
 
 # Non-root user. UID/GID match the host user that owns ./data (passed by compose).
 ARG PENTK_UID=1000
