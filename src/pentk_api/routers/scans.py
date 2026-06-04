@@ -20,6 +20,7 @@ from pentk_core.proxy import ProxyConfig, redact_proxy_url
 from pentk_core.validators import InvalidInputError, _is_under
 from pentk_runner.runner import ScanRunner, SubscriberQueue
 from pentk_runner.tools.ffuf import FfufArgs, FfufWrapper
+from pentk_runner.tools.dalfox import DalfoxArgs, DalfoxWrapper
 from pentk_runner.tools.gau import GauArgs, GauWrapper
 from pentk_runner.tools.gobuster import GobusterArgs, GobusterWrapper
 from pentk_runner.tools.gowitness import GowitnessArgs, GowitnessWrapper
@@ -60,6 +61,7 @@ WRAPPERS = {
     "internetdb": InternetdbWrapper(),
     "sqlmap": SqlmapWrapper(),
     "hydra": HydraWrapper(),
+    "dalfox": DalfoxWrapper(),
 }
 
 # In-process registry of subscriber queues, keyed by scan_id.
@@ -93,6 +95,7 @@ _ARGS_BUILDERS = {
     "internetdb": InternetdbArgs,
     "sqlmap": SqlmapArgs,
     "hydra": HydraArgs,
+    "dalfox": DalfoxArgs,
 }
 
 
