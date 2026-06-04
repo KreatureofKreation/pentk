@@ -23,6 +23,7 @@ from pentk_runner.tools.ffuf import FfufArgs, FfufWrapper
 from pentk_runner.tools.gau import GauArgs, GauWrapper
 from pentk_runner.tools.gobuster import GobusterArgs, GobusterWrapper
 from pentk_runner.tools.gowitness import GowitnessArgs, GowitnessWrapper
+from pentk_runner.tools.hydra import HydraArgs, HydraWrapper
 from pentk_runner.tools.httpx_tool import HttpxArgs, HttpxWrapper
 from pentk_runner.tools.internetdb import InternetdbArgs, InternetdbWrapper
 from pentk_runner.tools.listener import ListenerArgs, ListenerWrapper
@@ -58,6 +59,7 @@ WRAPPERS = {
     "gowitness": GowitnessWrapper(),
     "internetdb": InternetdbWrapper(),
     "sqlmap": SqlmapWrapper(),
+    "hydra": HydraWrapper(),
 }
 
 # In-process registry of subscriber queues, keyed by scan_id.
@@ -90,6 +92,7 @@ _ARGS_BUILDERS = {
     "gowitness": GowitnessArgs,
     "internetdb": InternetdbArgs,
     "sqlmap": SqlmapArgs,
+    "hydra": HydraArgs,
 }
 
 
