@@ -50,6 +50,7 @@
     <button data-tab="wafw00f" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">wafw00f</button>
     <button data-tab="subfinder" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">Run subfinder</button>
     <button data-tab="gau" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">gau</button>
+    <button data-tab="internetdb" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">InternetDB</button>
     <button data-tab="httpx" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">httpx</button>
     <button data-tab="nikto" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">nikto</button>
     <button data-tab="nuclei" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">nuclei</button>
@@ -176,6 +177,7 @@
         <fieldset id="recon-stages" class="block text-sm border rounded p-2">
           <legend class="font-medium px-1">Stages to run</legend>
           <div class="grid grid-cols-2 gap-1">
+            <label class="flex items-center gap-2"><input type="checkbox" data-stage="internetdb" checked> InternetDB (public IP, no-touch)</label>
             <label class="flex items-center gap-2"><input type="checkbox" data-stage="subfinder" checked> subfinder (domains)</label>
             <label class="flex items-center gap-2"><input type="checkbox" data-stage="gau" checked> gau (domains)</label>
             <label class="flex items-center gap-2"><input type="checkbox" data-stage="searchsploit" checked> searchsploit</label>
@@ -600,6 +602,48 @@
       <details class="hidden" id="gau-output-details">
         <summary class="text-sm cursor-pointer text-slate-600">Raw gau output (advanced)</summary>
         <pre id="gau-output" class="term mt-2"></pre>
+      </details>
+    </section>
+
+    <!-- internetdb -->
+    <section data-pane="internetdb" class="hidden space-y-3">
+      <h2 class="text-xl font-semibold">InternetDB <span class="text-sm font-normal text-slate-500">(free Shodan)</span></h2>
+      <details class="bg-amber-50 border border-amber-200 rounded p-3 text-sm">
+        <summary class="font-medium cursor-pointer py-2">What does InternetDB do?</summary>
+        <h4 class="font-semibold mt-3 mb-1">What it does</h4>
+        <p>Asks Shodan's free InternetDB API what it already knows about a <em>public</em> IP: open ports, hostnames, detected software (CPEs), tags, and known CVEs. Passive in the strongest sense — you query Shodan's cache, sending <em>zero</em> packets to the target. No API key needed.</p>
+        <h4 class="font-semibold mt-3 mb-1">When to use it</h4>
+        <p>The very first recon step on a real, internet-facing target — including your own perimeter. See what the internet already knows before you touch anything. Great for auditing your own exposure: enter your WAN IP and read back what Shodan has indexed about you.</p>
+        <h4 class="font-semibold mt-3 mb-1">Reading the output</h4>
+        <ul class="list-disc list-inside space-y-1">
+          <li>Ports = what Shodan last saw open. CVEs = vulnerabilities Shodan inferred from banners (confirm before trusting).</li>
+          <li>Nothing returned = the IP isn't indexed, or it's private/lab (InternetDB only has public IPs).</li>
+        </ul>
+        <h4 class="font-semibold mt-3 mb-1">Try this first</h4>
+        <div class="space-y-2"><p><span class="font-medium">Public:</span> <code>1.1.1.1</code> or <code>8.8.8.8</code> → ports + hostnames instantly. (Private IPs like <code>192.168.x.x</code> are rejected — Shodan doesn't index them.)</p></div>
+        <p class="text-xs text-slate-500 mt-2">Note: over Tor, Shodan may block exit nodes. If a run returns nothing on Tor, switch Origin to Direct and retry.</p>
+      </details>
+      <form id="internetdb-form" class="space-y-2">
+        <label class="block text-sm">
+          <span class="font-medium">Public IP</span>
+          <input name="ip" required placeholder="1.1.1.1" class="block border rounded px-2 py-1 w-full font-mono">
+          <span class="text-xs text-slate-500 block mt-0.5">A single public IPv4/IPv6 address. Private/lab IPs are rejected.</span>
+        </label>
+        <label class="block text-sm">
+          <span class="font-medium">Origin</span>
+          <select name="egress" class="block border rounded px-2 py-1 w-full">
+            <option value="privado" selected>Tor / SOCKS5</option>
+            <option value="direct">Direct</option>
+          </select>
+        </label>
+        <div id="internetdb-cmd-preview" class="hidden bg-slate-900 text-slate-100 font-mono text-xs p-2 rounded"></div>
+        <button class="bg-green-600 text-white px-3 py-2 rounded">Look up</button>
+      </form>
+      <div id="internetdb-status" class="hidden border rounded p-3 bg-white"></div>
+      <div id="internetdb-findings" class="hidden"></div>
+      <details class="hidden" id="internetdb-output-details">
+        <summary class="text-sm cursor-pointer text-slate-600">Raw JSON (advanced)</summary>
+        <pre id="internetdb-output" class="term mt-2"></pre>
       </details>
     </section>
 
