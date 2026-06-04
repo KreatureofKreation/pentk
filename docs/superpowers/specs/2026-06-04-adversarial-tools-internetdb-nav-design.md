@@ -17,6 +17,9 @@ Five deliverables, each on its own branch:
 4. **dalfox** — XSS scanner (adversarial).
 5. **Nav regroup** — labelled kill-chain groups, red-tinted adversarial group,
    and a gated recon → adversarial hand-off bridge.
+6. **PDF report** — downloadable per-engagement report (chromium
+   `--print-to-pdf`): vulnerabilities highlighted by severity + per-tool
+   findings + embedded gowitness screenshots.
 
 ## Non-goals
 
@@ -165,6 +168,52 @@ Data:             Loot · Glossary
     enabled by default; the buttons are the only entry point.
   - v1 uses `window.confirm()` (no styled modal — YAGNI).
 
+## 6. PDF report (branch `feat/pdf-report`)
+
+Downloadable per-engagement report. **Not** a `WRAPPERS` tool — an aggregation
+endpoint that reads the engagement's scans + findings from SQLite, builds a
+styled HTML report, and renders it to PDF with the chromium already in the image.
+
+- **Module `src/pentk_api/report.py`:**
+  - `build_report_html(engagement, scans, findings, shots_dir) -> str` — pure
+    function, returns the full HTML document. The testable core (no chromium).
+  - `_chromium_argv(html_path, out_path) -> list[str]` — factored out so the
+    argv is unit-testable.
+  - `render_pdf(html: str, eid: int) -> Path` — writes HTML to a temp file under
+    `<PENTK_HOME>/reports/<eid>/`, runs chromium, returns the PDF path.
+- **chromium invocation:**
+  `chromium --headless=new --no-sandbox --disable-gpu --no-pdf-header-footer
+  --print-to-pdf=<out.pdf> file://<report.html>`.
+  (`--no-sandbox` because pentk drives chrome directly as non-root; plan step
+  verifies headless print on the server. Fallback if it fights us: WeasyPrint.)
+- **Endpoint:** `GET /api/engagements/{eid}/report.pdf` →
+  `FileResponse(path, media_type="application/pdf",
+  filename="pentk-report-<eid>.pdf")`. 404 if engagement missing.
+- **HTML structure (CSS print-friendly, page-breaks between sections,
+  severity colour-coding):**
+  1. **Header** — engagement name, target(s), generated date, egress used.
+  2. **Executive summary** — count grid: hosts, open ports, web tech, paths,
+     subdomains, archived URLs, WAF, exploit refs, vulns-by-severity, SQLi,
+     credentials, XSS, screenshots. (Server-side version of the recon-report
+     aggregation.)
+  3. **Vulnerability highlights** — all `vulnerability` + `sql_injection` +
+     `xss` + `credential` findings, ranked by severity
+     (critical→high→medium→low→info→unknown), colour-coded badges, table of
+     (severity, name, where, source tool).
+  4. **Per-tool sections** — grouped by scan (tool + timestamp + command +
+     exit status); each scan's findings rendered per kind (nmap ports table,
+     ffuf/gobuster paths, sqlmap injections, hydra creds, dalfox XSS,
+     nikto/nuclei issues, subfinder subs, gau URLs, InternetDB Shodan data,
+     whatweb/httpx tech).
+  5. **Screenshots** — gowitness PNGs from `<PENTK_HOME>/screenshots/gowitness/<eid>/`
+     embedded as base64 `<img>` thumbnails (CSS-capped size). All finding data
+     HTML-escaped.
+- **Frontend:** **"Download PDF report"** button per engagement (Engagements
+  tab) and in the Auto-recon Findings card. Click → navigate to
+  `/api/engagements/<eid>/report.pdf` → browser downloads.
+- **Sequenced last** so the report renders every new finding kind
+  (sql_injection / credential / xss) and InternetDB data.
+
 ## Data flow
 
 ```
@@ -199,6 +248,12 @@ Per wrapper, mirroring `test_gowitness_wrapper.py`:
 - sqlmap: dump-summary parsing (counts only, no raw rows)
 - InternetDB: public-IP guard + 404 `detail` body → `[]`
 
+PDF report (chromium not invoked in tests):
+- `build_report_html` with synthetic engagement/scans/findings → asserts exec
+  summary counts, severity-ordered vuln rows, per-tool sections present,
+  screenshot `<img>` when files exist, finding data HTML-escaped.
+- `_chromium_argv` → asserts headless/print-to-pdf/file:// argv shape.
+
 `pentk test` runs the suite in-container after each branch's build.
 
 ## Build / deploy sequence
@@ -211,5 +266,6 @@ Branches built and verified one at a time on the media server
 3. `feat/hydra`
 4. `feat/dalfox`
 5. `feat/nav-groups`
+6. `feat/pdf-report`
 
 Each: build → deploy+verify → ff-merge to main → prune branch.
