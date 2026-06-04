@@ -23,4 +23,23 @@ services:
     image: ghcr.io/digininja/dvwa:latest
     container_name: pentk-lab-dvwa
     restart: unless-stopped
+    environment:
+      # DVWA needs a database. Point it at the bundled mariadb below.
+      # (DVWA's other DB defaults — name/user/pass = dvwa / dvwa / p@ssw0rd —
+      # match the MYSQL_* env on dvwa-db, so only DB_SERVER is needed here.)
+      - DB_SERVER=dvwa-db
+    depends_on:
+      - dvwa-db
     # No `ports:` on purpose — internal network only (see security note above).
+
+  # Database backing DVWA. Without this, every DVWA page redirects to setup and
+  # login fails (the "mysqli" error). Internal-only, like dvwa (no ports:).
+  dvwa-db:
+    image: docker.io/library/mariadb:10
+    container_name: pentk-lab-dvwa-db
+    restart: unless-stopped
+    environment:
+      - MYSQL_ROOT_PASSWORD=dvwa
+      - MYSQL_DATABASE=dvwa
+      - MYSQL_USER=dvwa
+      - MYSQL_PASSWORD=p@ssw0rd
