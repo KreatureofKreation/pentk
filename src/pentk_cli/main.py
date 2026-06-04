@@ -99,6 +99,8 @@ _TOOLS: tuple[_ToolCheck, ...] = (
     _ToolCheck("gau", False,
                "download from github.com/lc/gau releases",
                "passive archived-URL discovery"),
+    _ToolCheck("curl", False, "sudo apt install curl",
+               "InternetDB passive intel (Shodan free API)"),
     _ToolCheck("gowitness", False, "sudo apt install gowitness",
                "web screenshot / visual triage"),
     _ToolCheck("chromium", False, "sudo apt install chromium",
