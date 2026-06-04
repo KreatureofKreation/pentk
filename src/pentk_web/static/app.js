@@ -689,6 +689,23 @@ function renderNmapFindings(findings, containerEl) {
     </table>`;
 }
 
+// Render dalfox xss findings.
+function renderDalfoxFindings(findings, containerEl) {
+  if (!findings.length) {
+    containerEl.innerHTML = '<div class="text-sm text-slate-500">No XSS found (or the right cookie/POST data is needed to reach the parameter).</div>';
+    return;
+  }
+  const rows = findings.map(f => {
+    const d = f.data || {};
+    return `<div class="border rounded p-2 bg-white space-y-1">
+      <div class="font-mono text-sm"><span class="text-red-700 font-semibold">XSS</span> [${escapeHtml(d.severity || "?")}] · param <b>${escapeHtml(d.param || "?")}</b> · ${escapeHtml(d.type || "")}</div>
+      ${d.payload ? `<div class="text-xs text-slate-600 break-all">payload: <code>${escapeHtml(d.payload)}</code></div>` : ""}
+      ${d.url ? `<div class="text-xs text-slate-500 break-all">${escapeHtml(d.url)}</div>` : ""}
+    </div>`;
+  }).join("");
+  containerEl.innerHTML = rows;
+}
+
 // Render hydra credential findings.
 function renderHydraFindings(findings, containerEl) {
   if (!findings.length) {
@@ -997,6 +1014,21 @@ wireToolForm("hydra", "hydra-form", "hydra-status", "hydra-output", "hydra-cmd-p
   findingsContainerId: "hydra-findings",
   findingsRenderer: renderHydraFindings,
   outputDetailsId: "hydra-output-details",
+});
+
+wireToolForm("dalfox", "dalfox-form", "dalfox-status", "dalfox-output", "dalfox-cmd-preview", (f) => ({
+  engagement_id: activeEngagementId(),
+  tool: "dalfox",
+  egress: f.egress.value,
+  args: {
+    target_url: f.target_url.value.trim(),
+    data: f.data.value.trim() || null,
+    cookie: f.cookie.value.trim() || null,
+  },
+}), {
+  findingsContainerId: "dalfox-findings",
+  findingsRenderer: renderDalfoxFindings,
+  outputDetailsId: "dalfox-output-details",
 });
 
 // --- auto-recon ----------------------------------------------------------
