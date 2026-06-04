@@ -62,6 +62,7 @@ function showTab(name) {
   $$(".tab-btn").forEach(b => {
     b.classList.toggle("bg-slate-200", b.dataset.tab === name);
   });
+  if (name === "sqlmap" || name === "dalfox" || name === "hydra") populateReconPicker(name);
 }
 $$(".tab-btn").forEach(b => b.addEventListener("click", () => showTab(b.dataset.tab)));
 showTab("dashboard");
@@ -1209,6 +1210,99 @@ function addReconNote(text) {
 
 // Render the aggregated Findings summary card from all findings collected
 // across the recon chain. Hidden when there's nothing to show.
+// Derive sqlmap/dalfox URL candidates + hydra ssh/ftp candidates from
+// engagement-findings rows ([{kind,data,tool,target}]).
+function reconCandidates(rows) {
+  const WEB = new Set([80, 443, 8000, 8080, 8443, 8888]);
+  const hasParam = (u) => /[?&][^=&]+=/.test(u);
+  const webset = new Set();
+  const shells = [];
+  const seen = new Set();
+  for (const r of rows || []) {
+    const d = r.data || {};
+    if (r.kind === "archived_url" || r.kind === "http_endpoint" || r.kind === "http_probe") {
+      if (d.url && /^https?:\/\//.test(d.url)) webset.add(d.url);
+    } else if (r.kind === "open_port") {
+      const port = Number(d.port);
+      const svc = String(d.service_name || "").toLowerCase();
+      const host = r.target;
+      if (host && (svc.includes("http") || WEB.has(port))) {
+        const https = port === 443 || port === 8443;
+        const scheme = https ? "https" : "http";
+        const defPort = https ? 443 : 80;
+        webset.add(`${scheme}://${port === defPort ? host : host + ":" + port}`);
+      }
+      if (host && (svc.includes("ssh") || svc.includes("ftp"))) {
+        const service = svc.includes("ftp") ? "ftp" : "ssh";
+        const key = `${service}|${host}|${port}`;
+        if (!seen.has(key)) { seen.add(key); shells.push({ service, host, port }); }
+      }
+    }
+  }
+  const webUrls = [...webset].sort((a, b) => (hasParam(b) ? 1 : 0) - (hasParam(a) ? 1 : 0)).slice(0, 50);
+  return { webUrls, shellTargets: shells };
+}
+
+// Fetch engagement findings and fill a tab's "from recon" <select>.
+async function populateReconPicker(tool) {
+  const sel = document.getElementById(`${tool}-recon-pick`);
+  if (!sel) return;
+  const placeholder = tool === "hydra" ? "— from recon (ssh/ftp) —" : "— from recon —";
+  sel.innerHTML = `<option value="">${placeholder}</option>`;
+  const eid = activeEngagementId();
+  if (eid === null) return;
+  let rows;
+  try {
+    const r = await fetch(`/api/engagements/${eid}/findings`);
+    if (!r.ok) return;
+    rows = await r.json();
+  } catch (e) { console.warn("recon picker fetch failed", e); return; }
+  const { webUrls, shellTargets } = reconCandidates(rows);
+  if (tool === "hydra") {
+    for (const s of shellTargets) {
+      const o = document.createElement("option");
+      o.value = JSON.stringify(s);
+      o.textContent = `${s.service} · ${s.host}:${s.port}`;
+      sel.appendChild(o);
+    }
+  } else {
+    for (const u of webUrls) {
+      const o = document.createElement("option");
+      o.value = u; o.textContent = u;
+      sel.appendChild(o);
+    }
+  }
+}
+
+// On change, a picker fills its tab's manual fields (never submits).
+function wireReconPickers() {
+  const fill = (formId, name, val) => {
+    const el = document.querySelector(`#${formId} [name="${name}"]`);
+    if (el) el.value = val;
+  };
+  ["sqlmap", "dalfox"].forEach(tool => {
+    const sel = document.getElementById(`${tool}-recon-pick`);
+    if (sel) sel.addEventListener("change", () => {
+      if (sel.value) fill(`${tool}-form`, "target_url", sel.value);
+    });
+  });
+  const h = document.getElementById("hydra-recon-pick");
+  if (h) h.addEventListener("change", () => {
+    if (!h.value) return;
+    let s; try { s = JSON.parse(h.value); } catch (e) { return; }
+    fill("hydra-form", "service", s.service);
+    fill("hydra-form", "host", s.host);
+    fill("hydra-form", "port", String(s.port));
+  });
+}
+wireReconPickers();
+$("#active-engagement").addEventListener("change", () => {
+  ["sqlmap", "dalfox", "hydra"].forEach(t => {
+    const pane = document.querySelector(`[data-pane="${t}"]`);
+    if (pane && !pane.classList.contains("hidden")) populateReconPicker(t);
+  });
+});
+
 // Gated hand-off: warn, switch to an adversarial tab, pre-fill its form.
 // NEVER auto-runs — the user reviews the prefilled form and clicks Run.
 function handOffToAdversary(tool, fields, target) {
