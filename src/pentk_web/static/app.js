@@ -1209,7 +1209,36 @@ function addReconNote(text) {
 
 // Render the aggregated Findings summary card from all findings collected
 // across the recon chain. Hidden when there's nothing to show.
-function renderReconReport(findings) {
+// Gated hand-off: warn, switch to an adversarial tab, pre-fill its form.
+// NEVER auto-runs — the user reviews the prefilled form and clicks Run.
+function handOffToAdversary(tool, fields, target) {
+  const ok = window.confirm(
+    `This launches an ACTIVE attack against ${target}.\n\n` +
+    `Only proceed on systems you own or are authorised to test.`
+  );
+  if (!ok) return;
+  showTab(tool);
+  const form = document.querySelector(`#${tool}-form`);
+  if (form) {
+    for (const [name, val] of Object.entries(fields)) {
+      const elx = form.querySelector(`[name="${name}"]`);
+      if (elx) elx.value = val;
+    }
+    form.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+}
+
+// Wire hand-off buttons inside the recon report (called after innerHTML is set).
+function wireReconHandoff(container, target) {
+  container.querySelectorAll("[data-handoff]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const fields = JSON.parse(btn.dataset.fields || "{}");
+      handOffToAdversary(btn.dataset.handoff, fields, btn.dataset.target || target);
+    });
+  });
+}
+
+function renderReconReport(findings, target) {
   const el = $("#recon-report");
   if (!el) return;
   if (!findings.length) { el.classList.add("hidden"); el.innerHTML = ""; return; }
@@ -1297,8 +1326,38 @@ function renderReconReport(findings) {
     shotsGrid = `<details class="mt-2" open><summary class="text-xs cursor-pointer text-slate-500">screenshots (${cells.length})</summary><div class="grid grid-cols-2 sm:grid-cols-3 gap-2 mt-1">${cells.join("")}</div></details>`;
   }
 
+  // --- recon → adversarial hand-off (gated; never auto-runs) ---
+  const webUrls = (typeof target === "string" && target)
+    ? reconBuildWebUrls(target, findings) : [];
+  for (const f of byKind("http_endpoint")) {
+    const u = f.data && f.data.url;
+    if (u && /^https?:\/\//.test(u)) webUrls.push(u);
+  }
+  const webTargets = [...new Set(webUrls)].slice(0, 6);
+  const shellPorts = byKind("open_port").filter(f => {
+    const s = String((f.data && f.data.service_name) || "").toLowerCase();
+    return s.includes("ssh") || s.includes("ftp");
+  });
+  const hbtn = (tool, label, fields, tgt) =>
+    `<button data-handoff="${tool}" data-target="${escapeHtml(String(tgt))}" data-fields='${escapeHtml(JSON.stringify(fields))}' class="adv-tab text-xs border border-red-300 rounded px-2 py-1 mr-1 mb-1">${label}</button>`;
+  const hbtns = [];
+  for (const u of webTargets) {
+    hbtns.push(hbtn("sqlmap", "SQLi (sqlmap)", { target_url: u }, u));
+    hbtns.push(hbtn("dalfox", "XSS (dalfox)", { target_url: u }, u));
+  }
+  for (const f of shellPorts) {
+    const d = f.data || {};
+    const svc = String(d.service_name || "").toLowerCase().includes("ftp") ? "ftp" : "ssh";
+    const host = (typeof target === "string" && target) ? target : (f.host_address || "");
+    hbtns.push(hbtn("hydra", `Brute ${svc} (hydra)`, { service: svc, host, port: String(d.port || "") }, `${host}:${d.port}`));
+  }
+  const handoffHtml = hbtns.length
+    ? `<div class="mt-3 pt-2 border-t"><div class="text-xs font-medium text-red-700 mb-1">⚠ Next steps — active attacks (authorised targets only)</div><div>${hbtns.join("")}</div></div>`
+    : "";
+
   el.className = "bg-white border-2 border-slate-300 rounded p-3 space-y-1 text-sm";
-  el.innerHTML = `<h3 class="font-semibold text-base mb-1">Findings summary</h3>${lines.join("")}${exploitList}${pathsList}${archivedList}${shotsGrid}`;
+  el.innerHTML = `<h3 class="font-semibold text-base mb-1">Findings summary</h3>${lines.join("")}${exploitList}${pathsList}${archivedList}${shotsGrid}${handoffHtml}`;
+  wireReconHandoff(el, target);
 }
 
 async function runReconChain({ target, ports, timing, egress, eid, stages }) {
@@ -1375,7 +1434,7 @@ async function runReconChain({ target, ports, timing, egress, eid, stages }) {
   }
   if (urls.length === 0) {
     $("#recon-summary").textContent = `Recon complete · ${totalPorts} open ports · ${totalExploits} exploit refs · no web services found`;
-    renderReconReport(all);
+    renderReconReport(all, target);
     return;
   }
 
@@ -1428,7 +1487,7 @@ async function runReconChain({ target, ports, timing, egress, eid, stages }) {
 
   $("#recon-summary").textContent =
     `Recon complete · ${totalPorts} ports · ${totalExploits} exploit refs · ${totalTechs} web techs · ${totalPaths} paths · ${totalVulns} vulns`;
-  renderReconReport(all);
+  renderReconReport(all, target);
 }
 
 (function wireRecon() {
