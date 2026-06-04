@@ -1232,8 +1232,17 @@ function handOffToAdversary(tool, fields, target) {
 function wireReconHandoff(container, target) {
   container.querySelectorAll("[data-handoff]").forEach(btn => {
     btn.addEventListener("click", () => {
-      const fields = JSON.parse(btn.dataset.fields || "{}");
-      handOffToAdversary(btn.dataset.handoff, fields, btn.dataset.target || target);
+      let fields = JSON.parse(btn.dataset.fields || "{}");
+      let tgt = btn.dataset.target || target;
+      // sqlmap/dalfox buttons pull the URL from the dropdown at click time.
+      if (btn.dataset.urlSelect) {
+        const sel = container.querySelector(`#${btn.dataset.urlSelect}`);
+        const u = sel && sel.value;
+        if (!u) return;
+        fields = { target_url: u };
+        tgt = u;
+      }
+      handOffToAdversary(btn.dataset.handoff, fields, tgt);
     });
   });
 }
@@ -1327,32 +1336,49 @@ function renderReconReport(findings, target) {
   }
 
   // --- recon → adversarial hand-off (gated; never auto-runs) ---
-  const webUrls = (typeof target === "string" && target)
-    ? reconBuildWebUrls(target, findings) : [];
-  for (const f of byKind("http_endpoint")) {
-    const u = f.data && f.data.url;
-    if (u && /^https?:\/\//.test(u)) webUrls.push(u);
-  }
-  const webTargets = [...new Set(webUrls)].slice(0, 6);
+  // Candidate URLs for sqlmap/dalfox, gathered from everything recon found.
+  // URLs with a query parameter (?x=…) are the injectable ones, so list them
+  // first — gau's archived URLs are the richest source on real targets.
+  const cand = [];
+  for (const f of byKind("archived_url")) { const u = f.data && f.data.url; if (u) cand.push(u); }
+  for (const f of byKind("http_endpoint")) { const u = f.data && f.data.url; if (u && /^https?:\/\//.test(u)) cand.push(u); }
+  for (const f of byKind("http_probe")) { const u = f.data && f.data.url; if (u && /^https?:\/\//.test(u)) cand.push(u); }
+  if (typeof target === "string" && target) cand.push(...reconBuildWebUrls(target, findings));
+  const hasParam = (u) => /[?&][^=&]+=/.test(u);
+  const webUrls = [...new Set(cand)]
+    .sort((a, b) => (hasParam(b) ? 1 : 0) - (hasParam(a) ? 1 : 0))
+    .slice(0, 50);
+
   const shellPorts = byKind("open_port").filter(f => {
     const s = String((f.data && f.data.service_name) || "").toLowerCase();
     return s.includes("ssh") || s.includes("ftp");
   });
-  const hbtn = (tool, label, fields, tgt) =>
-    `<button data-handoff="${tool}" data-target="${escapeHtml(String(tgt))}" data-fields='${escapeHtml(JSON.stringify(fields))}' class="adv-tab text-xs border border-red-300 rounded px-2 py-1 mr-1 mb-1">${label}</button>`;
-  const hbtns = [];
-  for (const u of webTargets) {
-    hbtns.push(hbtn("sqlmap", "SQLi (sqlmap)", { target_url: u }, u));
-    hbtns.push(hbtn("dalfox", "XSS (dalfox)", { target_url: u }, u));
+  const hbtn = (tool, label, fields, tgt, extra = "") =>
+    `<button data-handoff="${tool}" data-target="${escapeHtml(String(tgt))}" data-fields='${escapeHtml(JSON.stringify(fields))}' ${extra} class="adv-tab text-xs border border-red-300 rounded px-2 py-1 mr-1 mb-1">${label}</button>`;
+
+  let urlPicker = "";
+  if (webUrls.length) {
+    const opts = webUrls.map(u => `<option value="${escapeHtml(u)}">${escapeHtml(u)}</option>`).join("");
+    urlPicker =
+      `<div class="flex flex-wrap items-center gap-1 mb-1">
+         <select id="recon-handoff-url" class="border rounded px-1 py-1 text-xs font-mono max-w-full">${opts}</select>
+         ${hbtn("sqlmap", "SQLi (sqlmap)", {}, "", 'data-url-select="recon-handoff-url"')}
+         ${hbtn("dalfox", "XSS (dalfox)", {}, "", 'data-url-select="recon-handoff-url"')}
+       </div>`;
   }
-  for (const f of shellPorts) {
+  const shellBtns = shellPorts.map(f => {
     const d = f.data || {};
     const svc = String(d.service_name || "").toLowerCase().includes("ftp") ? "ftp" : "ssh";
     const host = (typeof target === "string" && target) ? target : (f.host_address || "");
-    hbtns.push(hbtn("hydra", `Brute ${svc} (hydra)`, { service: svc, host, port: String(d.port || "") }, `${host}:${d.port}`));
-  }
-  const handoffHtml = hbtns.length
-    ? `<div class="mt-3 pt-2 border-t"><div class="text-xs font-medium text-red-700 mb-1">⚠ Next steps — active attacks (authorised targets only)</div><div>${hbtns.join("")}</div></div>`
+    return hbtn("hydra", `Brute ${svc} (hydra)`, { service: svc, host, port: String(d.port || "") }, `${host}:${d.port}`);
+  }).join("");
+
+  const handoffHtml = (urlPicker || shellBtns)
+    ? `<div class="mt-3 pt-2 border-t">
+         <div class="text-xs font-medium text-red-700 mb-1">⚠ Next steps — active attacks (authorised targets only)</div>
+         ${urlPicker}<div>${shellBtns}</div>
+         <div class="text-[10px] text-slate-400 mt-1">Pick a URL (one with <code>?param=</code> is testable). Lab apps may need you to add the vulnerable path/param.</div>
+       </div>`
     : "";
 
   el.className = "bg-white border-2 border-slate-300 rounded p-3 space-y-1 text-sm";
