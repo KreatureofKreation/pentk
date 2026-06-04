@@ -32,6 +32,7 @@ from pentk_runner.tools.nmap import NmapArgs, NmapWrapper
 from pentk_runner.tools.nuclei import NucleiArgs, NucleiWrapper
 from pentk_runner.tools.revshell import RevshellArgs, RevshellWrapper
 from pentk_runner.tools.searchsploit import SearchsploitArgs, SearchsploitWrapper
+from pentk_runner.tools.sqlmap import SqlmapArgs, SqlmapWrapper
 from pentk_runner.tools.subfinder import SubfinderArgs, SubfinderWrapper
 from pentk_runner.tools.wafw00f import Wafw00fArgs, Wafw00fWrapper
 from pentk_runner.tools.whatweb import WhatwebArgs, WhatwebWrapper
@@ -56,6 +57,7 @@ WRAPPERS = {
     "gau": GauWrapper(),
     "gowitness": GowitnessWrapper(),
     "internetdb": InternetdbWrapper(),
+    "sqlmap": SqlmapWrapper(),
 }
 
 # In-process registry of subscriber queues, keyed by scan_id.
@@ -87,6 +89,7 @@ _ARGS_BUILDERS = {
     "gau": GauArgs,
     "gowitness": GowitnessArgs,
     "internetdb": InternetdbArgs,
+    "sqlmap": SqlmapArgs,
 }
 
 
