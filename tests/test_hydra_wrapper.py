@@ -115,6 +115,21 @@ def test_parse_extracts_credential():
     assert f.host_address == "10.0.0.5"
 
 
+def test_parse_http_form_hit_with_misc():
+    # http-form hits carry a "misc: <modstring>" field between host and login.
+    raw = ("[80][http-get-form] host: dvwa   misc: /vulnerabilities/brute/:"
+           "username=^USER^&password=^PASS^&Login=Login:H=Cookie\\: "
+           "PHPSESSID=abc; security=low:F=incorrect   login: admin   password: password\n")
+    findings = HydraWrapper().parse_output(raw, "")
+    assert len(findings) == 1
+    d = findings[0].data
+    assert d["service"] == "http-get-form"
+    assert d["host"] == "dvwa"
+    assert d["port"] == 80
+    assert d["username"] == "admin"
+    assert d["password"] == "password"
+
+
 def test_parse_empty_and_nonhit():
     assert HydraWrapper().parse_output("", "") == []
     assert HydraWrapper().parse_output("[ERROR] could not connect\n", "") == []

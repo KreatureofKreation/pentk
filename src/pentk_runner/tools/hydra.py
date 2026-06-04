@@ -24,9 +24,11 @@ from pentk_runner.tools.base import Finding
 _SERVICES = {"ssh", "ftp", "http-get-form", "http-post-form"}
 _FORM_SERVICES = {"http-get-form", "http-post-form"}
 _CTRL = "\x00\n\r"
+# http-form hits insert a "misc: <modstring>" field between host and login,
+# which ssh/ftp hits don't have -> allow any text (non-greedy) between them.
 _HIT_RE = re.compile(
     r"^\[(?P<port>\d+)\]\[(?P<svc>[\w-]+)\]\s+host:\s*(?P<host>\S+)"
-    r"\s+login:\s*(?P<user>\S+)\s+password:\s*(?P<passwd>\S*)"
+    r".*?\blogin:\s*(?P<user>\S+)\s+password:\s*(?P<passwd>\S*)"
 )
 
 
