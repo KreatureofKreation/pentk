@@ -39,7 +39,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         nuclei \
         sqlmap \
         hydra \
-        dalfox \
         gowitness \
         chromium \
         python3 \
@@ -56,6 +55,16 @@ ARG GAU_VERSION=2.2.4
 RUN curl -fsSL "https://github.com/lc/gau/releases/download/v${GAU_VERSION}/gau_${GAU_VERSION}_linux_amd64.tar.gz" \
         | tar -xz -C /usr/local/bin gau \
     && chmod +x /usr/local/bin/gau
+
+# dalfox (XSS scanner) — not in Kali apt; pull the latest prebuilt release
+# binary (resolve the asset URL from the GitHub API so we never pin a stale
+# version).
+RUN set -eux; \
+    url="$(curl -fsSL https://api.github.com/repos/hahwul/dalfox/releases/latest \
+        | grep -oE 'https://[^\"]*dalfox[^\"]*linux_amd64\.tar\.gz' | head -n1)"; \
+    test -n "$url"; \
+    curl -fsSL "$url" | tar -xz -C /usr/local/bin dalfox; \
+    chmod +x /usr/local/bin/dalfox
 
 # Non-root user. UID/GID match the host user that owns ./data (passed by compose).
 ARG PENTK_UID=1000
