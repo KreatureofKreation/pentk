@@ -162,6 +162,33 @@
         <summary class="font-medium cursor-pointer py-2">What is Auto-recon?</summary>
         <p class="mt-2">Runs the standard recon chain for you: subfinder (domains only) → nmap → then whatweb, ffuf, and gobuster against each web port nmap finds. Each step is a normal scan saved under your active engagement. Closing this tab pauses the chain.</p>
       </details>
+      <details class="bg-amber-50 border border-amber-200 rounded p-3 text-sm mb-3">
+        <summary class="font-medium cursor-pointer py-1">Get a cookie (log in)</summary>
+        <p class="text-xs text-slate-500 my-1">Authorised targets only. Logs in and captures the session cookie, then fills the Cookie field below + the adversarial tabs.</p>
+        <div class="grid grid-cols-2 gap-2">
+          <label class="block text-sm col-span-2"><span class="font-medium">Login URL</span>
+            <input id="login-url" placeholder="http://dvwa/login.php" class="block border rounded px-2 py-1 w-full font-mono"></label>
+          <label class="block text-sm"><span class="font-medium">Username</span>
+            <input id="login-user" placeholder="admin" class="block border rounded px-2 py-1 w-full font-mono"></label>
+          <label class="block text-sm"><span class="font-medium">Password</span>
+            <input id="login-pass" placeholder="password" class="block border rounded px-2 py-1 w-full font-mono"></label>
+          <label class="block text-sm"><span class="font-medium">Username field</span>
+            <input id="login-userfield" value="username" class="block border rounded px-2 py-1 w-full font-mono"></label>
+          <label class="block text-sm"><span class="font-medium">Password field</span>
+            <input id="login-passfield" value="password" class="block border rounded px-2 py-1 w-full font-mono"></label>
+          <label class="block text-sm"><span class="font-medium">CSRF field (optional)</span>
+            <input id="login-csrf" placeholder="user_token" class="block border rounded px-2 py-1 w-full font-mono"></label>
+          <label class="block text-sm"><span class="font-medium">Extra body (optional)</span>
+            <input id="login-extra" placeholder="Login=Login" class="block border rounded px-2 py-1 w-full font-mono"></label>
+          <label class="block text-sm col-span-2"><span class="font-medium">Origin</span>
+            <select id="login-egress" class="block border rounded px-2 py-1 w-full">
+              <option value="privado" selected>Tor / SOCKS5</option>
+              <option value="direct">Direct</option>
+            </select></label>
+        </div>
+        <button type="button" id="login-btn" class="bg-blue-600 text-white px-3 py-2 rounded mt-2">Log in</button>
+        <div id="login-result" class="text-xs mt-2"></div>
+      </details>
       <form id="recon-form" class="space-y-2">
         <label class="block text-sm">
           <span class="font-medium">Target (IP, hostname, or domain)</span>

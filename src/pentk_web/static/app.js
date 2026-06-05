@@ -1317,6 +1317,43 @@ function wireReconPickers() {
   });
 }
 wireReconPickers();
+(function wireLoginHelper() {
+  const btn = document.getElementById("login-btn");
+  if (!btn) return;
+  btn.addEventListener("click", async () => {
+    const eid = requireEngagement();
+    if (eid === null) return;
+    const out = document.getElementById("login-result");
+    const val = (id) => (document.getElementById(id)?.value || "").trim();
+    const body = {
+      login_url: val("login-url"), username: val("login-user"), password: val("login-pass"),
+      username_field: val("login-userfield") || "username",
+      password_field: val("login-passfield") || "password",
+      csrf_field: val("login-csrf") || null,
+      extra: val("login-extra") || null,
+      egress: document.getElementById("login-egress").value,
+    };
+    out.textContent = "Logging in…";
+    let r;
+    try {
+      r = await fetch(`/api/engagements/${eid}/login`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    } catch (e) { out.textContent = "✗ request failed"; return; }
+    if (!r.ok) { out.textContent = "✗ " + await formatApiError(r); return; }
+    const data = await r.json();
+    if (data.ok) {
+      const ck = data.cookie;
+      const reconCookie = document.querySelector('#recon-form [name="cookie"]');
+      if (reconCookie) reconCookie.value = ck;
+      saveEngagementCookie(eid, ck);
+      out.innerHTML = `<span class="text-green-700">✓ got cookie (status ${data.status ?? "?"})</span> <span class="font-mono break-all">${escapeHtml(ck)}</span>`;
+    } else {
+      out.innerHTML = `<span class="text-red-700">✗ ${escapeHtml(data.error || "no cookie returned")}</span>`;
+    }
+  });
+})();
 $("#active-engagement").addEventListener("change", () => {
   ["sqlmap", "dalfox", "hydra"].forEach(t => {
     const pane = document.querySelector(`[data-pane="${t}"]`);
