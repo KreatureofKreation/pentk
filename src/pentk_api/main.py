@@ -19,6 +19,7 @@ from pentk_api.routers import (
     loot,
     scans,
     screenshots,
+    wifi,
 )
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "pentk_web" / "static"
@@ -55,6 +56,7 @@ def create_app() -> FastAPI:
     app.include_router(loot.router, prefix="/api")
     app.include_router(screenshots.router, prefix="/api")
     app.include_router(knowledge.router, prefix="/api")
+    app.include_router(wifi.router, prefix="/api")
     app.include_router(scans.ws_router)  # /ws/* — unprefixed
 
     if WEB_DIR.exists():

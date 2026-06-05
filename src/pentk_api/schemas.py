@@ -87,6 +87,16 @@ class LoginOut(BaseModel):
     error: Optional[str] = None
 
 
+class WifiImportIn(BaseModel):
+    csv: str
+
+
+class WifiImportOut(BaseModel):
+    scan_id: int
+    ap_count: int
+    client_count: int
+
+
 class EgressCheckOut(BaseModel):
     direct_ip: Optional[str]
     privado_ip: Optional[str]
