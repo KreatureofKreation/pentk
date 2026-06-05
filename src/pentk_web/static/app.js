@@ -55,6 +55,27 @@ function disposeActiveListener() {
 }
 
 // --- tabs ----------------------------------------------------------------
+// Per-engagement cookie store (browser-local). The shared seam the future
+// login-helper / mitmproxy features will also write to.
+function saveEngagementCookie(eid, cookie) {
+  if (eid == null) return;
+  const key = `pentk_cookie_${eid}`;
+  if (cookie) localStorage.setItem(key, cookie);
+  else localStorage.removeItem(key);
+}
+function loadEngagementCookie(eid) {
+  if (eid == null) return "";
+  return localStorage.getItem(`pentk_cookie_${eid}`) || "";
+}
+// Fill an adversarial tab's cookie field from the saved cookie (if empty).
+function autofillCookie(tool) {
+  const eid = activeEngagementId();
+  const ck = loadEngagementCookie(eid);
+  if (!ck) return;
+  const el = document.querySelector(`#${tool}-form [name="cookie"]`);
+  if (el && !el.value.trim()) el.value = ck;
+}
+
 function showTab(name) {
   // Tear down the listener xterm + WS when leaving the listener pane.
   if (name !== "listener") disposeActiveListener();
@@ -62,7 +83,7 @@ function showTab(name) {
   $$(".tab-btn").forEach(b => {
     b.classList.toggle("bg-slate-200", b.dataset.tab === name);
   });
-  if (name === "sqlmap" || name === "dalfox" || name === "hydra") populateReconPicker(name);
+  if (name === "sqlmap" || name === "dalfox" || name === "hydra") { populateReconPicker(name); autofillCookie(name); }
 }
 $$(".tab-btn").forEach(b => b.addEventListener("click", () => showTab(b.dataset.tab)));
 showTab("dashboard");
@@ -1480,12 +1501,14 @@ function renderReconReport(findings, target) {
   wireReconHandoff(el, target);
 }
 
-async function runReconChain({ target, ports, timing, egress, eid, stages }) {
+async function runReconChain({ target, ports, timing, egress, eid, stages, cookie }) {
   $("#recon-plan").innerHTML = "";
   $("#recon-summary").textContent = "";
   $("#recon-report").classList.add("hidden");
   $("#recon-report").innerHTML = "";
   const on = (s) => stages.has(s);
+  saveEngagementCookie(eid, cookie || "");
+  const ck = cookie ? { cookie } : {};
   const all = [];
   const collect = (f) => { if (f && f.length) all.push(...f); };
   let totalPorts = 0, totalTechs = 0, totalPaths = 0, totalVulns = 0, totalExploits = 0;
@@ -1566,24 +1589,24 @@ async function runReconChain({ target, ports, timing, egress, eid, stages }) {
     }
     if (on("whatweb")) {
       const r = addReconStageRow(`whatweb · ${url}`); r.start();
-      const res = await runScanAsync({ engagement_id: eid, tool: "whatweb", egress, args: { target_url: url, aggression: 1 } });
+      const res = await runScanAsync({ engagement_id: eid, tool: "whatweb", egress, args: { target_url: url, aggression: 1, ...ck } });
       r.done(res.status, res.findings, "whatweb"); collect(res.findings);
       totalTechs += res.findings.filter(f => f.kind === "web_technology").length;
     }
     if (on("httpx")) {
       const r = addReconStageRow(`httpx · ${url}`); r.start();
-      const res = await runScanAsync({ engagement_id: eid, tool: "httpx", egress, args: { target: url } });
+      const res = await runScanAsync({ engagement_id: eid, tool: "httpx", egress, args: { target: url, ...ck } });
       r.done(res.status, res.findings, "httpx"); collect(res.findings);
     }
     if (on("ffuf")) {
       const r = addReconStageRow(`ffuf · ${url}`); r.start();
-      const res = await runScanAsync({ engagement_id: eid, tool: "ffuf", egress, args: { target_url: `${url}/FUZZ`, wordlist: RECON_DEFAULT_WORDLIST, extensions: "php" } });
+      const res = await runScanAsync({ engagement_id: eid, tool: "ffuf", egress, args: { target_url: `${url}/FUZZ`, wordlist: RECON_DEFAULT_WORDLIST, extensions: "php", ...ck } });
       r.done(res.status, res.findings, "ffuf"); collect(res.findings);
       totalPaths += res.findings.filter(f => f.kind === "http_endpoint").length;
     }
     if (on("gobuster")) {
       const r = addReconStageRow(`gobuster · ${url}`); r.start();
-      const res = await runScanAsync({ engagement_id: eid, tool: "gobuster", egress, args: { mode: "dir", target: `${url}/`, wordlist: RECON_DEFAULT_WORDLIST, extensions: "php" } });
+      const res = await runScanAsync({ engagement_id: eid, tool: "gobuster", egress, args: { mode: "dir", target: `${url}/`, wordlist: RECON_DEFAULT_WORDLIST, extensions: "php", ...ck } });
       r.done(res.status, res.findings, "gobuster"); collect(res.findings);
       totalPaths += res.findings.filter(f => f.kind === "http_endpoint").length;
     }
@@ -1594,7 +1617,7 @@ async function runReconChain({ target, ports, timing, egress, eid, stages }) {
     }
     if (on("nuclei")) {
       const r = addReconStageRow(`nuclei · ${url}`); r.start();
-      const res = await runScanAsync({ engagement_id: eid, tool: "nuclei", egress, args: { target: url, severity: "medium,high,critical" } });
+      const res = await runScanAsync({ engagement_id: eid, tool: "nuclei", egress, args: { target: url, severity: "medium,high,critical", ...ck } });
       r.done(res.status, res.findings, "nuclei"); collect(res.findings);
       totalVulns += res.findings.filter(f => f.kind === "vulnerability").length;
     }
@@ -1638,6 +1661,7 @@ async function runReconChain({ target, ports, timing, egress, eid, stages }) {
     const ports = form.ports.value.trim();
     const timing = form.timing.value;
     const egress = form.egress.value;
+    const cookie = form.cookie.value.trim();
 
     const warn = $("#recon-warning");
     if (egress !== "direct" && reconIsInternal(target)) {
@@ -1653,7 +1677,7 @@ async function runReconChain({ target, ports, timing, egress, eid, stages }) {
       const stages = new Set(
         $$("#recon-stages input[type=checkbox]:checked").map(cb => cb.dataset.stage)
       );
-      await runReconChain({ target, ports, timing, egress, eid, stages });
+      await runReconChain({ target, ports, timing, egress, eid, stages, cookie });
     } finally {
       if (btn) btn.disabled = false;
     }

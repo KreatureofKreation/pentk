@@ -195,6 +195,11 @@
             <option value="direct">Direct (your real IP visible — own lab only)</option>
           </select>
         </label>
+        <label class="block text-sm">
+          <span class="font-medium">Cookie (optional — authenticated scan)</span>
+          <input name="cookie" placeholder="PHPSESSID=...; security=low" class="block border rounded px-2 py-1 w-full font-mono">
+          <span class="text-xs text-slate-500 block mt-0.5">Sent by whatweb/ffuf/gobuster/httpx/nuclei so they scan logged-in. Saved for this engagement + reused by sqlmap/dalfox/hydra.</span>
+        </label>
         <fieldset id="recon-stages" class="block text-sm border rounded p-2">
           <legend class="font-medium px-1">Stages to run</legend>
           <div class="grid grid-cols-2 gap-1">
