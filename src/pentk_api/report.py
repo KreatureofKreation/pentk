@@ -87,6 +87,8 @@ def build_report_html(engagement_name: str, rows: list[dict], shots_dir: Path) -
         ("SQL injection", str(n("sql_injection"))),
         ("XSS", str(n("xss"))),
         ("Credentials", str(n("credential"))),
+        ("Wireless APs", str(n("wifi_ap"))),
+        ("WiFi clients", str(n("wifi_client"))),
         ("Screenshots", str(n("screenshot"))),
     ]
     summary_html = "".join(
@@ -127,6 +129,10 @@ def build_report_html(engagement_name: str, rows: list[dict], shots_dir: Path) -
             return f"[{d.get('severity')}] param {d.get('param')} {d.get('url', '')}".strip()
         if k == "screenshot":
             return f"{d.get('url')} ({d.get('status', '?')})"
+        if k == "wifi_ap":
+            return f"{d.get('ssid')} [{d.get('security')}] ch{d.get('channel')} {d.get('bssid')} ({d.get('signal')})"
+        if k == "wifi_client":
+            return f"{d.get('mac')} -> {d.get('bssid')} probes: {d.get('probes', '')}".strip()
         return _html.escape(repr(d))
 
     by_tool: dict[str, list[dict]] = {}

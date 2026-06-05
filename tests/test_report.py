@@ -54,3 +54,14 @@ def test_chromium_argv_shape():
     assert "--headless=new" in argv and "--no-sandbox" in argv
     assert "--print-to-pdf=/t/report.pdf" in argv
     assert argv[-1] == "file:///t/report.html"
+
+
+def test_report_includes_wifi():
+    rows = [
+        {"kind": "wifi_ap", "data": {"ssid": "HomeNet", "bssid": "AA:BB", "channel": "6", "security": "WPA2", "signal": "-42"}, "tool": "wifi-import", "target": None},
+        {"kind": "wifi_client", "data": {"mac": "99:88", "bssid": "AA:BB", "probes": "HomeNet"}, "tool": "wifi-import", "target": None},
+    ]
+    html = build_report_html("E", rows, Path("/nonexistent"))
+    assert "Wireless APs" in html
+    assert "HomeNet" in html and "WPA2" in html
+    assert "wifi-import" in html
