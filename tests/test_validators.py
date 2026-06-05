@@ -171,3 +171,15 @@ def test_validate_wordlist_path_accepts_seclists_apt_root():
     # so just confirm the constant includes the apt path:
     from pentk_core import validators
     assert Path("/usr/share/seclists") in validators._WORDLIST_ROOTS
+
+
+def test_validate_cookie_accepts_normal():
+    from pentk_core.validators import validate_cookie
+    assert validate_cookie("PHPSESSID=abc123; security=low") == "PHPSESSID=abc123; security=low"
+
+
+def test_validate_cookie_rejects_control_chars():
+    from pentk_core.validators import validate_cookie
+    for bad in ("a=b\nc=d", "a=b\rc", "a\x00b"):
+        with pytest.raises(InvalidInputError):
+            validate_cookie(bad)

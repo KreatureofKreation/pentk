@@ -114,6 +114,16 @@ def validate_port(value: int | str) -> int:
     return n
 
 
+def validate_cookie(value: str) -> str:
+    """HTTP Cookie header value. Passed as a single argv element, so the only
+    real risk is header/log injection via CR/LF (or NUL)."""
+    if not isinstance(value, str):
+        raise InvalidInputError("cookie must be a string")
+    if any(c in value for c in "\x00\n\r"):
+        raise InvalidInputError(f"cookie contains control characters: {value!r}")
+    return value
+
+
 _WORDLIST_ROOTS = [
     Path("/usr/share/wordlists"),
     # Kali's seclists package installs here (apt install seclists).
