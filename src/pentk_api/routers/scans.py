@@ -14,6 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from pentk_api.deps import _engine_and_factory, get_proxy, get_session
+from pentk_api import report
 from pentk_api.schemas import ScanIn, ScanOut
 from pentk_core.models import Engagement, Finding, Host, Scan, ScanOutput
 from pentk_core.config import _resolve_home
@@ -230,13 +231,7 @@ def _scan_target(scan: Scan):
     return None
 
 
-@router.get("/engagements/{eid}/findings")
-def get_engagement_findings(eid: int, session: Session = Depends(get_session)) -> list[dict]:
-    """All findings across an engagement's scans, each tagged with the owning
-    scan's tool + target. Powers the adversarial-tab 'from recon' dropdowns and
-    (later) the PDF report."""
-    if session.get(Engagement, eid) is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "engagement not found")
+def _collect_engagement_findings(session: Session, eid: int) -> list[dict]:
     rows = session.execute(
         select(Finding, Scan)
         .join(Scan, Finding.scan_id == Scan.id)
@@ -249,13 +244,36 @@ def get_engagement_findings(eid: int, session: Session = Depends(get_session)) -
             data = json.loads(finding.data_json)
         except (ValueError, TypeError):
             data = {}
-        out.append({
-            "kind": finding.kind,
-            "data": data,
-            "tool": scan.tool,
-            "target": _scan_target(scan),
-        })
+        out.append({"kind": finding.kind, "data": data,
+                    "tool": scan.tool, "target": _scan_target(scan)})
     return out
+
+
+@router.get("/engagements/{eid}/findings")
+def get_engagement_findings(eid: int, session: Session = Depends(get_session)) -> list[dict]:
+    """All findings across an engagement's scans, each tagged with the owning
+    scan's tool + target. Powers the adversarial-tab 'from recon' dropdowns and
+    the PDF report."""
+    if session.get(Engagement, eid) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "engagement not found")
+    return _collect_engagement_findings(session, eid)
+
+
+@router.get("/engagements/{eid}/report.pdf")
+def get_engagement_report(eid: int, session: Session = Depends(get_session)):
+    """Render a downloadable per-engagement PDF (chromium --print-to-pdf)."""
+    eng = session.get(Engagement, eid)
+    if eng is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "engagement not found")
+    rows = _collect_engagement_findings(session, eid)
+    shots_dir = _resolve_home() / "screenshots" / "gowitness" / str(eid)
+    html = report.build_report_html(eng.name, rows, shots_dir)
+    try:
+        pdf_path = report.render_pdf(html, eid)
+    except Exception as e:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, f"PDF render failed: {e}")
+    return FileResponse(str(pdf_path), media_type="application/pdf",
+                        filename=f"pentk-report-{eid}.pdf")
 
 
 @router.get("/scans/{sid}/payload")
