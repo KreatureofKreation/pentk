@@ -69,6 +69,24 @@ class ScanOut(BaseModel):
     finished_at: Optional[datetime]
 
 
+class LoginIn(BaseModel):
+    login_url: str
+    username: str
+    password: str
+    username_field: str = "username"
+    password_field: str = "password"
+    csrf_field: Optional[str] = None
+    extra: Optional[str] = None
+    egress: Literal["direct", "privado"] = "privado"
+
+
+class LoginOut(BaseModel):
+    ok: bool
+    cookie: str
+    status: Optional[int] = None
+    error: Optional[str] = None
+
+
 class EgressCheckOut(BaseModel):
     direct_ip: Optional[str]
     privado_ip: Optional[str]

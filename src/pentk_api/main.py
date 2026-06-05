@@ -15,6 +15,7 @@ from pentk_api.routers import (
     hosts,
     knowledge,
     lhost,
+    login,
     loot,
     scans,
     screenshots,
@@ -50,6 +51,7 @@ def create_app() -> FastAPI:
     app.include_router(hosts.router, prefix="/api")
     app.include_router(scans.router, prefix="/api")
     app.include_router(lhost.router, prefix="/api")
+    app.include_router(login.router, prefix="/api")
     app.include_router(loot.router, prefix="/api")
     app.include_router(screenshots.router, prefix="/api")
     app.include_router(knowledge.router, prefix="/api")
