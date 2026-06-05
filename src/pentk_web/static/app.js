@@ -1534,7 +1534,11 @@ function renderReconReport(findings, target) {
     : "";
 
   el.className = "bg-white border-2 border-slate-300 rounded p-3 space-y-1 text-sm";
-  el.innerHTML = `<h3 class="font-semibold text-base mb-1">Findings summary</h3>${lines.join("")}${exploitList}${pathsList}${archivedList}${shotsGrid}${handoffHtml}`;
+  const eidNow = activeEngagementId();
+  const dl = eidNow != null
+    ? `<a href="/api/engagements/${eidNow}/report.pdf" target="_blank" rel="noopener" class="float-right text-xs bg-blue-600 text-white px-2 py-1 rounded">⬇ PDF report</a>`
+    : "";
+  el.innerHTML = `${dl}<h3 class="font-semibold text-base mb-1">Findings summary</h3>${lines.join("")}${exploitList}${pathsList}${archivedList}${shotsGrid}${handoffHtml}`;
   wireReconHandoff(el, target);
 }
 
