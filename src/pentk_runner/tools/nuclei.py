@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from urllib.parse import urlparse
 
 from pentk_core.proxy import ProxyConfig
-from pentk_core.validators import validate_target_address
+from pentk_core.validators import validate_cookie, validate_target_address
 from pentk_runner.egress import apply_egress
 from pentk_runner.tools._url_guard import validate_http_url
 from pentk_runner.tools.base import Finding
@@ -18,6 +18,7 @@ _VALID_SEVERITIES = {"info", "low", "medium", "high", "critical"}
 class NucleiArgs:
     target: str
     severity: str = "medium,high,critical"
+    cookie: str | None = None
 
 
 class NucleiWrapper:
@@ -32,6 +33,8 @@ class NucleiWrapper:
             raise ValueError(f"invalid severity {args.severity!r}; allowed: {sorted(_VALID_SEVERITIES)}")
         severity = ",".join(parts)
         cmd = ["nuclei", "-u", url, "-jsonl", "-silent", "-no-color", "-severity", severity]
+        if args.cookie:
+            cmd += ["-H", f"Cookie: {validate_cookie(args.cookie)}"]
         return apply_egress(cmd, egress, proxy)
 
     def parse_output(self, raw_stdout: str, raw_stderr: str) -> list[Finding]:

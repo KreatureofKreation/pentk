@@ -337,3 +337,14 @@ def test_parse_output_skips_blank_lines_between_results():
     raw = "/admin               (Status: 200) [Size: 10]\n\n   \n/foo               (Status: 404) [Size: 0]\n"
     findings = GobusterWrapper().parse_output(raw, "", mode="dir")
     assert {f.data["path"] for f in findings} == {"/admin", "/foo"}
+
+
+def test_build_command_with_cookie(tmp_home):
+    from pentk_runner.tools.gobuster import GobusterArgs, GobusterWrapper
+    wd = tmp_home / "wordlists"; wd.mkdir(exist_ok=True)
+    wl = wd / "w.txt"; wl.write_text("a\n")
+    cmd = GobusterWrapper().build_command(
+        GobusterArgs(mode="dir", target="http://dvwa/", wordlist=str(wl),
+                     cookie="PHPSESSID=x; security=low"),
+        egress="direct", proxy=None)
+    assert cmd[cmd.index("-H") + 1] == "Cookie: PHPSESSID=x; security=low"

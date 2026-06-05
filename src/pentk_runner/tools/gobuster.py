@@ -8,6 +8,7 @@ from urllib.parse import urlparse
 
 from pentk_core.proxy import ProxyConfig
 from pentk_core.validators import (
+    validate_cookie,
     validate_target_address,
     validate_wordlist_path,
 )
@@ -41,6 +42,7 @@ class GobusterArgs:
     wordlist: str
     extensions: str | None = None
     threads: int = 50
+    cookie: str | None = None
 
     def __post_init__(self) -> None:
         if self.mode not in _VALID_MODES:
@@ -96,6 +98,8 @@ class GobusterWrapper:
         if args.mode == "dir" and args.extensions:
             cmd.extend(["-x", args.extensions])
 
+        if args.cookie and args.mode != "dns":
+            cmd += ["-H", f"Cookie: {validate_cookie(args.cookie)}"]
         return apply_egress(cmd, egress, proxy)
 
     def parse_output(

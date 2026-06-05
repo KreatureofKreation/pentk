@@ -40,3 +40,11 @@ def test_parse_output_jsonl():
 
 def test_parse_output_empty():
     assert NucleiWrapper().parse_output("", "") == []
+
+
+def test_build_command_with_cookie():
+    from pentk_runner.tools.nuclei import NucleiArgs, NucleiWrapper
+    cmd = NucleiWrapper().build_command(
+        NucleiArgs(target="http://dvwa/", cookie="PHPSESSID=x; security=low"),
+        egress="direct", proxy=None)
+    assert cmd[cmd.index("-H") + 1] == "Cookie: PHPSESSID=x; security=low"

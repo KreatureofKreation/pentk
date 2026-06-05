@@ -7,7 +7,7 @@ from typing import Literal
 from urllib.parse import urlparse
 
 from pentk_core.proxy import ProxyConfig
-from pentk_core.validators import validate_target_address
+from pentk_core.validators import validate_cookie, validate_target_address
 from pentk_runner.egress import apply_egress
 from pentk_runner.tools._url_guard import validate_http_url
 from pentk_runner.tools.base import Finding
@@ -19,6 +19,7 @@ _VALID_AGGRESSION = {1, 3, 4}
 class WhatwebArgs:
     target_url: str
     aggression: Literal[1, 3, 4] = 1
+    cookie: str | None = None
 
     def __post_init__(self) -> None:
         if self.aggression not in _VALID_AGGRESSION:
@@ -41,6 +42,8 @@ class WhatwebWrapper:
             "--quiet",
             url,
         ]
+        if args.cookie:
+            cmd.append(f"--cookie={validate_cookie(args.cookie)}")
         return apply_egress(cmd, egress, proxy)
 
     def parse_output(self, raw_stdout: str, raw_stderr: str) -> list[Finding]:

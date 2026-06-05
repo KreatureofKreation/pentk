@@ -149,3 +149,11 @@ def test_parse_output_skips_blank_lines():
     raw = '\n\n{"target":"http://10.0.0.5","plugins":{"Title":{"string":["ok"]}}}\n\n'
     findings = WhatwebWrapper().parse_output(raw, "")
     assert len(findings) == 1
+
+
+def test_build_command_with_cookie():
+    from pentk_runner.tools.whatweb import WhatwebArgs, WhatwebWrapper
+    cmd = WhatwebWrapper().build_command(
+        WhatwebArgs(target_url="http://dvwa/", cookie="PHPSESSID=x; security=low"),
+        egress="direct", proxy=None)
+    assert "--cookie=PHPSESSID=x; security=low" in cmd

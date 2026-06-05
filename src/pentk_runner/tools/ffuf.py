@@ -7,6 +7,7 @@ from urllib.parse import urlparse
 
 from pentk_core.proxy import ProxyConfig
 from pentk_core.validators import (
+    validate_cookie,
     validate_target_address,
     validate_wordlist_path,
 )
@@ -42,6 +43,7 @@ class FfufArgs:
     extensions: str | None = None
     match_codes: str = "200,204,301,302,307,401,403"
     threads: int = 50
+    cookie: str | None = None
 
     def __post_init__(self) -> None:
         if not 1 <= self.threads <= 200:
@@ -81,6 +83,8 @@ class FfufWrapper:
             exts = ",".join("." + e.lstrip(".") for e in args.extensions.split(",") if e.strip())
             cmd.extend(["-e", exts])
 
+        if args.cookie:
+            cmd += ["-H", f"Cookie: {validate_cookie(args.cookie)}"]
         return apply_egress(cmd, egress, proxy)
 
     def parse_output(self, raw_stdout: str, raw_stderr: str) -> list[Finding]:

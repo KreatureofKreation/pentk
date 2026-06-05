@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from urllib.parse import urlparse, urlunparse
 
 from pentk_core.proxy import ProxyConfig
-from pentk_core.validators import validate_target_address
+from pentk_core.validators import validate_cookie, validate_target_address
 from pentk_runner.egress import apply_egress
 from pentk_runner.tools.base import Finding
 
@@ -28,6 +28,7 @@ def _is_ip(host: str) -> bool:
 @dataclass(frozen=True)
 class HttpxArgs:
     target: str
+    cookie: str | None = None
 
 
 class HttpxWrapper:
@@ -67,6 +68,8 @@ class HttpxWrapper:
         cmd += ["-u", url]
         if host_header:
             cmd += ["-H", f"Host: {host_header}"]
+        if args.cookie:
+            cmd += ["-H", f"Cookie: {validate_cookie(args.cookie)}"]
         return apply_egress(cmd, egress, proxy)
 
     def parse_output(self, raw_stdout: str, raw_stderr: str) -> list[Finding]:

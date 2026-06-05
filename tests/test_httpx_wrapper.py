@@ -37,3 +37,12 @@ def test_parse_output_jsonl():
 
 def test_parse_output_empty():
     assert HttpxWrapper().parse_output("", "") == []
+
+
+def test_build_command_with_cookie():
+    from pentk_runner.tools.httpx_tool import HttpxArgs, HttpxWrapper
+    cmd = HttpxWrapper().build_command(
+        HttpxArgs(target="http://10.0.0.5", cookie="PHPSESSID=x; security=low"),
+        egress="direct", proxy=None)
+    pairs = [cmd[i + 1] for i, t in enumerate(cmd) if t == "-H"]
+    assert "Cookie: PHPSESSID=x; security=low" in pairs

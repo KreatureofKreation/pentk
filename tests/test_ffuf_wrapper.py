@@ -290,3 +290,14 @@ def test_parse_output_ignores_non_result_lines():
     findings = FfufWrapper().parse_output(raw, "")
     assert len(findings) == 1
     assert findings[0].data["path"] == "setup.php"
+
+
+def test_build_command_with_cookie(tmp_home):
+    from pentk_runner.tools.ffuf import FfufArgs, FfufWrapper
+    wd = tmp_home / "wordlists"; wd.mkdir(exist_ok=True)
+    wl = wd / "w.txt"; wl.write_text("a\n")
+    cmd = FfufWrapper().build_command(
+        FfufArgs(target_url="http://dvwa/FUZZ", wordlist=str(wl),
+                 cookie="PHPSESSID=x; security=low"),
+        egress="direct", proxy=None)
+    assert cmd[cmd.index("-H") + 1] == "Cookie: PHPSESSID=x; security=low"
