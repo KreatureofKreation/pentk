@@ -51,6 +51,7 @@
     <button data-tab="internetdb" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">InternetDB</button>
     <button data-tab="subfinder" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">subfinder</button>
     <button data-tab="gau" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">gau</button>
+    <button data-tab="wifi" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">WiFi</button>
 
     <span class="nav-group-label">recon · active</span>
     <button data-tab="scan" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">nmap</button>
@@ -656,6 +657,38 @@
         <summary class="text-sm cursor-pointer text-slate-600">Raw gau output (advanced)</summary>
         <pre id="gau-output" class="term mt-2"></pre>
       </details>
+    </section>
+
+    <!-- wifi -->
+    <section data-pane="wifi" class="hidden space-y-3">
+      <h2 class="text-xl font-semibold">WiFi import <span class="text-sm font-normal text-slate-500">(airodump CSV)</span></h2>
+      <details class="bg-amber-50 border border-amber-200 rounded p-3 text-sm">
+        <summary class="font-medium cursor-pointer py-2">How to capture (on the server host)</summary>
+        <p class="mt-2">pentk can't use the radio itself — capture on the host, paste the CSV here. The Intel AX200 does <em>passive monitor</em> (APs + clients; no injection/attacks).</p>
+        <pre class="term mt-2">sudo apt install -y aircrack-ng iw
+sudo airmon-ng check kill
+sudo airmon-ng start wlp3s0
+sudo timeout 30 airodump-ng -w /tmp/wifi --output-format csv --write-interval 5 wlp3s0mon
+# then: cat /tmp/wifi-01.csv   (copy it, paste below)
+sudo airmon-ng stop wlp3s0mon</pre>
+        <h4 class="font-semibold mt-3 mb-1">WPA2 vs WPA3 (what you're seeing)</h4>
+        <ul class="list-disc list-inside space-y-1">
+          <li><b>Open / WEP</b> — no/weak crypto. WEP is broken.</li>
+          <li><b>WPA2 (PSK)</b> — 4-way handshake; capturable, offline-crackable with a weak passphrase.</li>
+          <li><b>WPA3 (SAE / Dragonfly)</b> — no crackable handshake, forward secrecy, mandatory PMF. Resists the WPA2 attack.</li>
+          <li><b>WPA2/WPA3 transition</b> — speaks both → downgrade-attack surface.</li>
+        </ul>
+      </details>
+      <form id="wifi-form" class="space-y-2">
+        <label class="block text-sm">
+          <span class="font-medium">Paste airodump-ng CSV</span>
+          <textarea name="csv" rows="6" required placeholder="BSSID, First time seen, ... ESSID, Key&#10;..." class="block border rounded px-2 py-1 w-full font-mono text-xs"></textarea>
+        </label>
+        <button class="bg-green-600 text-white px-3 py-2 rounded">Import</button>
+      </form>
+      <div id="wifi-status" class="text-sm"></div>
+      <div id="wifi-aps"></div>
+      <div id="wifi-clients"></div>
     </section>
 
     <!-- internetdb -->

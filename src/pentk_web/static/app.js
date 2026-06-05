@@ -1053,6 +1053,69 @@ wireToolForm("dalfox", "dalfox-form", "dalfox-status", "dalfox-output", "dalfox-
   outputDetailsId: "dalfox-output-details",
 });
 
+// --- WiFi import (airodump CSV) ------------------------------------------
+(function wireWifiImport() {
+  const form = document.getElementById("wifi-form");
+  if (!form) return;
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const eid = requireEngagement();
+    if (eid === null) return;
+    const csv = form.csv.value;
+    const status = document.getElementById("wifi-status");
+    status.textContent = "Importing…";
+    let r;
+    try {
+      r = await fetch(`/api/engagements/${eid}/wifi-import`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ csv }),
+      });
+    } catch (e) { status.textContent = "✗ request failed"; return; }
+    if (!r.ok) { status.textContent = "✗ " + await formatApiError(r); return; }
+    const data = await r.json();
+    status.textContent = `✓ imported ${data.ap_count} APs, ${data.client_count} clients`;
+    const findings = await (await fetch(`/api/scans/${data.scan_id}/findings`)).json();
+    renderWifi(findings);
+  });
+})();
+
+function renderWifi(findings) {
+  const aps = findings.filter(f => f.kind === "wifi_ap");
+  const clients = findings.filter(f => f.kind === "wifi_client");
+  const secClass = (s) => {
+    const v = String(s || "").toUpperCase();
+    if (v.includes("WPA3")) return "text-green-700";
+    if (v.includes("WPA2")) return "text-amber-700";
+    return "text-red-700";
+  };
+  const apRows = aps.map(f => {
+    const d = f.data || {};
+    return `<tr class="border-t"><td class="px-2 py-1 font-mono text-xs">${escapeHtml(d.ssid || "?")}</td>
+      <td class="px-2 py-1 font-mono text-xs ${secClass(d.security)}">${escapeHtml(d.security || "?")}</td>
+      <td class="px-2 py-1 font-mono text-xs">${escapeHtml(d.channel || "")}</td>
+      <td class="px-2 py-1 font-mono text-xs break-all">${escapeHtml(d.bssid || "")}</td>
+      <td class="px-2 py-1 font-mono text-xs">${escapeHtml(d.signal || "")}</td></tr>`;
+  }).join("");
+  document.getElementById("wifi-aps").innerHTML = aps.length
+    ? `<h3 class="font-semibold mt-2">Access points (${aps.length})</h3>
+       <table class="w-full text-sm"><tbody>
+       <tr class="text-left text-xs text-slate-500"><th class="px-2">SSID</th><th class="px-2">Security</th><th class="px-2">Ch</th><th class="px-2">BSSID</th><th class="px-2">Signal</th></tr>
+       ${apRows}</tbody></table>`
+    : '<div class="text-sm text-slate-500">No APs parsed — paste an airodump CSV.</div>';
+  const clRows = clients.map(f => {
+    const d = f.data || {};
+    return `<tr class="border-t"><td class="px-2 py-1 font-mono text-xs break-all">${escapeHtml(d.mac || "")}</td>
+      <td class="px-2 py-1 font-mono text-xs break-all">${escapeHtml(d.bssid || "")}</td>
+      <td class="px-2 py-1 font-mono text-xs break-all">${escapeHtml(d.probes || "")}</td></tr>`;
+  }).join("");
+  document.getElementById("wifi-clients").innerHTML = clients.length
+    ? `<h3 class="font-semibold mt-3">Clients (${clients.length})</h3>
+       <table class="w-full text-sm"><tbody>
+       <tr class="text-left text-xs text-slate-500"><th class="px-2">Device MAC</th><th class="px-2">Associated AP</th><th class="px-2">Probes</th></tr>
+       ${clRows}</tbody></table>`
+    : "";
+}
+
 // --- auto-recon ----------------------------------------------------------
 const RECON_WEB_PORTS = new Set([80, 443, 8000, 8080, 8443, 8888]);
 const RECON_DEFAULT_WORDLIST = "/usr/share/seclists/Discovery/Web-Content/common.txt";
