@@ -89,6 +89,7 @@ def build_report_html(engagement_name: str, rows: list[dict], shots_dir: Path) -
         ("Credentials", str(n("credential"))),
         ("Wireless APs", str(n("wifi_ap"))),
         ("WiFi clients", str(n("wifi_client"))),
+        ("Live hosts", str(n("live_host"))),
         ("Screenshots", str(n("screenshot"))),
     ]
     summary_html = "".join(
@@ -133,6 +134,9 @@ def build_report_html(engagement_name: str, rows: list[dict], shots_dir: Path) -
             return f"{d.get('ssid')} [{d.get('security')}] ch{d.get('channel')} {d.get('bssid')} ({d.get('signal')})"
         if k == "wifi_client":
             return f"{d.get('mac')} -> {d.get('bssid')} probes: {d.get('probes', '')}".strip()
+        if k == "live_host":
+            v = f" ({d.get('vendor')})" if d.get("vendor") else ""
+            return f"{d.get('ip')} {d.get('hostname', '')}{v}".strip()
         return _html.escape(repr(d))
 
     by_tool: dict[str, list[dict]] = {}

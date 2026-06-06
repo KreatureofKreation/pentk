@@ -1244,6 +1244,7 @@ function reconRenderFindings(findings, container) {
       case "web_finding": return d.message;
       case "vulnerability": return `[${d.severity}] ${d.name} — ${d.matched_at ?? ""}`.trim();
       case "archived_url": return d.url;
+      case "live_host": return `${d.ip}${d.hostname ? " " + d.hostname : ""}${d.vendor ? " (" + d.vendor + ")" : ""}`;
       case "screenshot": return `${d.url} (${d.status ?? "?"})`;
       default: return JSON.stringify(d);
     }

@@ -65,3 +65,9 @@ def test_report_includes_wifi():
     assert "Wireless APs" in html
     assert "HomeNet" in html and "WPA2" in html
     assert "wifi-import" in html
+
+
+def test_report_includes_live_hosts():
+    rows = [{"kind": "live_host", "data": {"ip": "192.168.0.1", "hostname": "router.lan", "vendor": "Netgear"}, "tool": "lansweep", "target": "192.168.0.0/24"}]
+    html = build_report_html("E", rows, Path("/nonexistent"))
+    assert "Live hosts" in html and "192.168.0.1" in html
