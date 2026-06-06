@@ -671,6 +671,9 @@ sudo airmon-ng start wlp3s0
 sudo timeout 30 airodump-ng -w /tmp/wifi --output-format csv --write-interval 5 wlp3s0mon
 # then: cat /tmp/wifi-01.csv   (copy it, paste below)
 sudo airmon-ng stop wlp3s0mon</pre>
+        <p class="mt-2"><b>No adapter? From a Windows laptop</b> (APs only, no clients, no monitor mode needed):</p>
+        <pre class="term mt-1">netsh wlan show networks mode=bssid</pre>
+        <p class="text-xs text-slate-500 mt-1">Paste either format below — pentk auto-detects airodump CSV vs netsh.</p>
         <h4 class="font-semibold mt-3 mb-1">WPA2 vs WPA3 (what you're seeing)</h4>
         <ul class="list-disc list-inside space-y-1">
           <li><b>Open / WEP</b> — no/weak crypto. WEP is broken.</li>
@@ -681,7 +684,7 @@ sudo airmon-ng stop wlp3s0mon</pre>
       </details>
       <form id="wifi-form" class="space-y-2">
         <label class="block text-sm">
-          <span class="font-medium">Paste airodump-ng CSV</span>
+          <span class="font-medium">Paste scan output (airodump CSV or netsh)</span>
           <textarea name="csv" rows="6" required placeholder="BSSID, First time seen, ... ESSID, Key&#10;..." class="block border rounded px-2 py-1 w-full font-mono text-xs"></textarea>
         </label>
         <button class="bg-green-600 text-white px-3 py-2 rounded">Import</button>

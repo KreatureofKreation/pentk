@@ -10,7 +10,7 @@ from pentk_api.deps import get_session
 from pentk_api.schemas import WifiImportIn, WifiImportOut
 from pentk_core.db import utcnow
 from pentk_core.models import Engagement, Finding, Scan
-from pentk_runner.wifi import parse_airodump_csv
+from pentk_runner.wifi import parse_wifi_scan
 
 router = APIRouter()
 
@@ -20,7 +20,7 @@ def wifi_import(eid: int, body: WifiImportIn,
                 session: Session = Depends(get_session)) -> WifiImportOut:
     if session.get(Engagement, eid) is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "engagement not found")
-    findings = parse_airodump_csv(body.csv)
+    findings = parse_wifi_scan(body.csv)
     now = utcnow()
     scan = Scan(
         engagement_id=eid, host_id=None, tool="wifi-import",

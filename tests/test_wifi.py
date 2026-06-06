@@ -38,3 +38,48 @@ def test_parse_clients():
 def test_parse_empty():
     assert parse_airodump_csv("") == []
     assert parse_airodump_csv("   \n  ") == []
+
+
+NETSH = """\
+Interface name : Wi-Fi
+There are 2 networks currently visible.
+
+SSID 1 : HomeNet
+    Network type            : Infrastructure
+    Authentication          : WPA2-Personal
+    Encryption              : CCMP
+    BSSID 1                 : aa:bb:cc:dd:ee:ff
+         Signal             : 90%
+         Radio type         : 802.11ac
+         Channel            : 36
+SSID 2 : CafeWiFi
+    Network type            : Infrastructure
+    Authentication          : Open
+    Encryption              : None
+    BSSID 1                 : 11:22:33:44:55:66
+         Signal             : 55%
+         Channel            : 6
+"""
+
+
+def test_parse_netsh():
+    from pentk_runner.wifi import parse_wifi_scan
+    aps = [f for f in parse_wifi_scan(NETSH) if f.kind == "wifi_ap"]
+    assert len(aps) == 2
+    by = {a.data["ssid"]: a.data for a in aps}
+    assert by["HomeNet"]["bssid"] == "aa:bb:cc:dd:ee:ff"
+    assert by["HomeNet"]["security"] == "WPA2-Personal"
+    assert by["HomeNet"]["channel"] == "36"
+    assert by["CafeWiFi"]["security"] == "Open"
+
+
+def test_dispatch_airodump_still_works():
+    from pentk_runner.wifi import parse_wifi_scan
+    f = parse_wifi_scan(SAMPLE)
+    assert any(x.kind == "wifi_client" for x in f)
+    assert any(x.kind == "wifi_ap" for x in f)
+
+
+def test_dispatch_empty():
+    from pentk_runner.wifi import parse_wifi_scan
+    assert parse_wifi_scan("") == []

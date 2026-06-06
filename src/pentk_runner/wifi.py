@@ -5,7 +5,71 @@ stations. pentk only ingests this file — it never drives the radio.
 """
 from __future__ import annotations
 
+import re
+
 from pentk_runner.tools.base import Finding
+
+
+def parse_wifi_scan(text: str) -> list[Finding]:
+    """Dispatch on format: airodump-ng CSV (has a 'BSSID,' header line) vs
+    Windows `netsh wlan show networks mode=bssid` text."""
+    if not text or not text.strip():
+        return []
+    if re.search(r"(?im)^\s*BSSID\s*,", text):
+        return parse_airodump_csv(text)
+    return parse_netsh(text)
+
+
+def parse_netsh(text: str) -> list[Finding]:
+    """Parse `netsh wlan show networks mode=bssid` output -> wifi_ap findings.
+    One finding per BSSID (an SSID may broadcast several). No client/station
+    data (netsh is managed-mode, APs only)."""
+    findings: list[Finding] = []
+    ssid: str | None = None
+    auth = ""
+    enc = ""
+    cur: dict | None = None
+
+    def _flush() -> None:
+        nonlocal cur
+        if cur:
+            findings.append(Finding(kind="wifi_ap", data=cur, host_address=cur.get("bssid")))
+            cur = None
+
+    for raw in text.splitlines():
+        ln = raw.strip()
+        m = re.match(r"^SSID\s+\d+\s*:\s*(.*)$", ln)
+        if m:
+            _flush()
+            ssid = m.group(1).strip() or "(hidden)"
+            auth = ""
+            enc = ""
+            continue
+        m = re.match(r"^Authentication\s*:\s*(.*)$", ln)
+        if m:
+            auth = m.group(1).strip()
+            continue
+        m = re.match(r"^Encryption\s*:\s*(.*)$", ln)
+        if m:
+            enc = m.group(1).strip()
+            continue
+        m = re.match(r"^BSSID\s+\d+\s*:\s*([0-9A-Fa-f:]{17})", ln)
+        if m:
+            _flush()
+            cur = {"ssid": ssid or "?", "bssid": m.group(1).lower(),
+                   "security": auth or "?", "cipher": enc, "auth": auth,
+                   "channel": "", "signal": ""}
+            continue
+        m = re.match(r"^Signal\s*:\s*(.*)$", ln)
+        if m and cur:
+            cur["signal"] = m.group(1).strip()
+            continue
+        m = re.match(r"^Channel\s*:\s*(.*)$", ln)
+        if m and cur:
+            cur["channel"] = m.group(1).strip()
+            continue
+    _flush()
+    return findings
 
 
 def parse_airodump_csv(text: str) -> list[Finding]:
