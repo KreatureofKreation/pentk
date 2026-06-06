@@ -29,6 +29,7 @@ from pentk_runner.tools.gowitness import GowitnessArgs, GowitnessWrapper
 from pentk_runner.tools.hydra import HydraArgs, HydraWrapper
 from pentk_runner.tools.httpx_tool import HttpxArgs, HttpxWrapper
 from pentk_runner.tools.internetdb import InternetdbArgs, InternetdbWrapper
+from pentk_runner.tools.lansweep import LansweepArgs, LansweepWrapper
 from pentk_runner.tools.listener import ListenerArgs, ListenerWrapper
 from pentk_runner.tools.msfvenom import MsfvenomArgs, MsfvenomWrapper
 from pentk_runner.tools.nikto import NiktoArgs, NiktoWrapper
@@ -62,6 +63,7 @@ WRAPPERS = {
     "gowitness": GowitnessWrapper(),
     "internetdb": InternetdbWrapper(),
     "sqlmap": SqlmapWrapper(),
+    "lansweep": LansweepWrapper(),
     "hydra": HydraWrapper(),
     "dalfox": DalfoxWrapper(),
 }
@@ -96,6 +98,7 @@ _ARGS_BUILDERS = {
     "gowitness": GowitnessArgs,
     "internetdb": InternetdbArgs,
     "sqlmap": SqlmapArgs,
+    "lansweep": LansweepArgs,
     "hydra": HydraArgs,
     "dalfox": DalfoxArgs,
 }
