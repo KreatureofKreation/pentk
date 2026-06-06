@@ -700,7 +700,7 @@ sudo airmon-ng stop wlp3s0mon</pre>
       <h2 class="text-xl font-semibold">LAN sweep <span class="text-sm font-normal text-slate-500">(nmap -sn host discovery)</span></h2>
       <details class="bg-amber-50 border border-amber-200 rounded p-3 text-sm">
         <summary class="font-medium cursor-pointer py-2">What does it do?</summary>
-        <p class="mt-2">Pings a whole subnet to list live hosts (no port scan). Then one-click any host into Auto-recon. Direct only (LAN is local; Tor can't reach it). Non-root = TCP/ICMP discovery, so ARP-only hosts may be missed.</p>
+        <p class="mt-2">Probes a whole subnet to list live hosts (no full port scan). Then one-click any host into Auto-recon. Direct only (LAN is local; Tor can't reach it). Uses unprivileged TCP-connect probes on common ports — hosts that silently drop every probe may be missed.</p>
         <p class="mt-1"><span class="font-medium">Try:</span> <code>192.168.0.0/24</code> (your subnet).</p>
       </details>
       <form id="lansweep-form" class="space-y-2">

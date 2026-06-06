@@ -27,7 +27,12 @@ XML = """<?xml version="1.0"?>
 def test_build_command_direct():
     cmd = LansweepWrapper().build_command(
         LansweepArgs(target="192.168.0.0/24"), egress="direct", proxy=None)
-    assert cmd == ["nmap", "-sn", "-oX", "-", "192.168.0.0/24"]
+    # Unprivileged TCP-connect ping (no raw sockets in the container).
+    assert cmd[0] == "nmap"
+    assert "-sn" in cmd
+    assert "--unprivileged" in cmd
+    assert any(c.startswith("-PS") for c in cmd)
+    assert cmd[-3:] == ["-oX", "-", "192.168.0.0/24"]
 
 
 def test_build_command_forces_direct_even_on_privado():

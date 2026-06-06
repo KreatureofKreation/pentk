@@ -1,8 +1,12 @@
 """lansweep wrapper - nmap -sn host discovery on a subnet/host (no port scan).
 
-Discovery (ICMP/ARP/TCP-ping) can't traverse a SOCKS proxy and the LAN is local,
-so egress is always direct. Non-root in the container = TCP/ICMP ping discovery
-(no ARP); it finds most hosts.
+Discovery can't traverse a SOCKS proxy and the LAN is local, so egress is always
+direct. The container has no raw-socket capability (no cap_add, matching pentk's
+-sT philosophy), so we force nmap's *unprivileged* TCP-connect ping mode with
+`--unprivileged`. ARP discovery is impossible across the Docker bridge anyway;
+TCP-connect probes route container -> docker0 -> host -> LAN via NAT, the same
+path as a normal -sT scan. A host is marked up if it answers (SYN/ACK) or RSTs
+any probed port; hosts that silently drop every probe are missed.
 """
 from __future__ import annotations
 
@@ -22,9 +26,14 @@ class LansweepArgs:
 class LansweepWrapper:
     name = "lansweep"
 
+    # TCP-connect ping ports: a host that answers or RSTs any of these is "up".
+    # Common LAN services so most devices reveal themselves without raw sockets.
+    PING_PORTS = "21,22,23,25,53,80,135,139,443,445,3306,3389,8080"
+
     def build_command(self, args: LansweepArgs, egress: str, proxy: ProxyConfig | None) -> list[str]:
         validate_target_address(args.target)
-        cmd = ["nmap", "-sn", "-oX", "-", args.target]
+        cmd = ["nmap", "-sn", "--unprivileged", "-PS" + self.PING_PORTS,
+               "-oX", "-", args.target]
         return apply_egress(cmd, "direct", None)
 
     def parse_output(self, raw_stdout: str, raw_stderr: str) -> list[Finding]:
