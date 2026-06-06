@@ -766,6 +766,41 @@ function renderSqlmapFindings(findings, containerEl) {
   containerEl.innerHTML = rows;
 }
 
+// Prefill Auto-recon with a discovered host and jump there (no auto-run).
+function handOffToRecon(ip) {
+  const t = document.querySelector('#recon-form [name="target"]');
+  if (t) t.value = ip;
+  const eg = document.querySelector('#recon-form [name="egress"]');
+  if (eg) eg.value = "direct";  // LAN target → direct
+  showTab("recon");
+  const form = document.getElementById("recon-form");
+  if (form) form.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+// Render lansweep live_host findings as a table with a per-host Auto-recon hand-off.
+function renderLansweepFindings(findings, containerEl) {
+  const hosts = findings.filter(f => f.kind === "live_host");
+  if (!hosts.length) {
+    containerEl.innerHTML = '<div class="text-sm text-slate-500">No live hosts (or the container can\'t reach this LAN).</div>';
+    return;
+  }
+  const rows = hosts.map(f => {
+    const d = f.data || {};
+    const vend = d.vendor ? ` (${escapeHtml(d.vendor)})` : "";
+    return `<tr class="border-t">
+      <td class="px-2 py-1 font-mono text-xs">${escapeHtml(d.ip || "")}</td>
+      <td class="px-2 py-1 font-mono text-xs">${escapeHtml(d.hostname || "")}</td>
+      <td class="px-2 py-1 font-mono text-xs break-all">${escapeHtml(d.mac || "")}${vend}</td>
+      <td class="px-2 py-1"><button data-recon-ip="${escapeHtml(d.ip || "")}" class="text-xs border border-blue-300 text-blue-700 rounded px-2 py-1">→ Auto-recon</button></td></tr>`;
+  }).join("");
+  containerEl.innerHTML = `<table class="w-full text-sm"><tbody>
+    <tr class="text-left text-xs text-slate-500"><th class="px-2">IP</th><th class="px-2">Hostname</th><th class="px-2">MAC / vendor</th><th class="px-2"></th></tr>
+    ${rows}</tbody></table>`;
+  containerEl.querySelectorAll("[data-recon-ip]").forEach(btn => {
+    btn.addEventListener("click", () => handOffToRecon(btn.dataset.reconIp));
+  });
+}
+
 // Render InternetDB findings (reused kinds) as a compact kind/detail table.
 function renderInternetdbFindings(findings, containerEl) {
   if (!findings.length) {
@@ -986,6 +1021,17 @@ $("#learn-toggle").addEventListener("click", () => {
 
 $("#learn-close").addEventListener("click", () => {
   learnDrawer.classList.add("hidden");
+});
+
+wireToolForm("lansweep", "lansweep-form", "lansweep-status", "lansweep-output", "lansweep-cmd-preview", (f) => ({
+  engagement_id: activeEngagementId(),
+  tool: "lansweep",
+  egress: "direct",
+  args: { target: f.target.value.trim() },
+}), {
+  findingsContainerId: "lansweep-findings",
+  findingsRenderer: renderLansweepFindings,
+  outputDetailsId: "lansweep-output-details",
 });
 
 wireToolForm("internetdb", "internetdb-form", "internetdb-status", "internetdb-output", "internetdb-cmd-preview", (f) => ({

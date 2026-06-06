@@ -58,6 +58,7 @@
     <button data-tab="whatweb" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">whatweb</button>
     <button data-tab="httpx" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">httpx</button>
     <button data-tab="wafw00f" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">wafw00f</button>
+    <button data-tab="lansweep" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">LAN sweep</button>
 
     <span class="nav-group-label">content</span>
     <button data-tab="ffuf" class="tab-btn shrink-0 px-3 py-2 rounded font-medium">ffuf</button>
@@ -692,6 +693,31 @@ sudo airmon-ng stop wlp3s0mon</pre>
       <div id="wifi-status" class="text-sm"></div>
       <div id="wifi-aps"></div>
       <div id="wifi-clients"></div>
+    </section>
+
+    <!-- lansweep -->
+    <section data-pane="lansweep" class="hidden space-y-3">
+      <h2 class="text-xl font-semibold">LAN sweep <span class="text-sm font-normal text-slate-500">(nmap -sn host discovery)</span></h2>
+      <details class="bg-amber-50 border border-amber-200 rounded p-3 text-sm">
+        <summary class="font-medium cursor-pointer py-2">What does it do?</summary>
+        <p class="mt-2">Pings a whole subnet to list live hosts (no port scan). Then one-click any host into Auto-recon. Direct only (LAN is local; Tor can't reach it). Non-root = TCP/ICMP discovery, so ARP-only hosts may be missed.</p>
+        <p class="mt-1"><span class="font-medium">Try:</span> <code>192.168.0.0/24</code> (your subnet).</p>
+      </details>
+      <form id="lansweep-form" class="space-y-2">
+        <label class="block text-sm">
+          <span class="font-medium">Subnet or host</span>
+          <input name="target" required placeholder="192.168.0.0/24" class="block border rounded px-2 py-1 w-full font-mono">
+          <span class="text-xs text-slate-500 block mt-0.5">CIDR or single IP. Direct egress (LAN).</span>
+        </label>
+        <div id="lansweep-cmd-preview" class="hidden bg-slate-900 text-slate-100 font-mono text-xs p-2 rounded"></div>
+        <button class="bg-green-600 text-white px-3 py-2 rounded">Sweep</button>
+      </form>
+      <div id="lansweep-status" class="hidden border rounded p-3 bg-white"></div>
+      <div id="lansweep-findings" class="hidden"></div>
+      <details class="hidden" id="lansweep-output-details">
+        <summary class="text-sm cursor-pointer text-slate-600">Raw nmap XML (advanced)</summary>
+        <pre id="lansweep-output" class="term mt-2"></pre>
+      </details>
     </section>
 
     <!-- internetdb -->
