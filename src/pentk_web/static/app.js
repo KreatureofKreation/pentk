@@ -1329,6 +1329,79 @@ function reconRenderFindings(findings, container) {
 }
 
 // Append a stage row to #recon-plan. Returns { start, done, note }.
+// --- auto-recon ETA ------------------------------------------------------
+// Rough typical per-run seconds per tool. Honest ballpark, not a promise —
+// ffuf/nikto/nuclei vary a lot; the "~" + refine-after-nmap keep it useful.
+const RECON_SECS = {
+  internetdb: 3, subfinder: 20, gau: 12, searchsploit: 2,
+  wafw00f: 5, whatweb: 5, httpx: 6, ffuf: 60, gobuster: 60,
+  nikto: 180, nuclei: 120, gowitness: 12,
+};
+const RECON_WEB_TOOLS = ["wafw00f", "whatweb", "httpx", "ffuf", "gobuster", "nikto", "nuclei", "gowitness"];
+
+// Numeric nmap seconds (midpoints) aligned to _bucketIndex's 4 buckets.
+const _NMAP_SECS = {
+  T0: [240, 2700, 7200, 18000], T1: [90, 2400, 7200, 10800],
+  T2: [60, 150, 1800, 5400],    T3: [20, 75, 600, 1500],
+  T4: [10, 30, 360, 600],       T5: [6, 20, 210, 330],
+};
+function nmapSecs(portCount, timing, egress) {
+  const row = _NMAP_SECS[timing] || _NMAP_SECS.T3;
+  const s = row[_bucketIndex(portCount === null ? 1000 : portCount)];
+  return egress !== "direct" ? s * 4 : s;   // Tor: several× slower
+}
+
+// Pure: total seconds + planned stage count for the given run parameters.
+function reconEstimate({ stages, target, ports, timing, egress, webUrls, services }) {
+  const on = (s) => stages.has(s);
+  let secs = 0, count = 0;
+  if (on("internetdb") && reconIsPublicIp(target)) { secs += RECON_SECS.internetdb; count++; }
+  if (on("subfinder") && reconIsDomain(target)) { secs += RECON_SECS.subfinder; count++; }
+  if (on("gau") && reconIsDomain(target)) { secs += RECON_SECS.gau; count++; }
+  secs += nmapSecs(countPorts(ports), timing, egress); count++;            // nmap always
+  if (on("searchsploit")) { secs += services * RECON_SECS.searchsploit; count += services; }
+  const webTools = RECON_WEB_TOOLS.filter(on);
+  const perUrl = webTools.reduce((a, t) => a + RECON_SECS[t], 0);
+  secs += webUrls * perUrl; count += webUrls * webTools.length;
+  return { secs, count };
+}
+
+// Live ETA controller bound to #recon-eta. One per chain run.
+const reconEta = {
+  total: 0, planned: 0, done: 0, startMs: 0, timer: null, params: null,
+  _el() { return document.getElementById("recon-eta"); },
+  start(params) {
+    this.params = params;
+    const { secs, count } = reconEstimate(params);
+    this.total = secs; this.planned = count; this.done = 0; this.startMs = Date.now();
+    const el = this._el(); if (el) el.classList.remove("hidden");
+    if (this.timer) clearInterval(this.timer);
+    this.tick();
+    this.timer = setInterval(() => this.tick(), 1000);
+  },
+  refine(patch) {
+    if (!this.startMs) return;
+    const { secs, count } = reconEstimate({ ...this.params, ...patch });
+    this.total = secs; this.planned = count; this.tick();
+  },
+  step() { if (this.startMs) { this.done++; this.tick(); } },
+  tick() {
+    const el = this._el(); if (!el || !this.startMs) return;
+    const elapsedMs = Date.now() - this.startMs;
+    const remain = Math.max(0, this.total - Math.floor(elapsedMs / 1000));
+    const shownDone = Math.min(this.done, this.planned);
+    const tail = (remain <= 0 && this.done < this.planned)
+      ? "…wrapping up"
+      : "~" + fmtElapsed(remain * 1000) + " left";
+    el.textContent = `⏱ Stage ${shownDone}/${this.planned} · ${fmtElapsed(elapsedMs)} elapsed · ${tail}`;
+  },
+  stop() {
+    if (this.timer) { clearInterval(this.timer); this.timer = null; }
+    this.startMs = 0;
+    const el = this._el(); if (el) el.classList.add("hidden");
+  },
+};
+
 function addReconStageRow(label) {
   const plan = $("#recon-plan");
   const row = document.createElement("div");
@@ -1351,6 +1424,7 @@ function addReconStageRow(label) {
   return {
     start() { progress = getScanProgress(statusEl); progress.start(); },
     done(status, findings, tool) {
+      reconEta.step();
       if (progress) progress.finish(status === "done");
       summary.textContent = status === "done" ? reconSummarize(tool, findings) : `(${status})`;
       if (findings && findings.length) { det.classList.remove("hidden"); reconRenderFindings(findings, body); }
