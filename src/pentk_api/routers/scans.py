@@ -20,7 +20,7 @@ from pentk_core.models import Engagement, Finding, Host, Scan, ScanOutput
 from pentk_core.config import _resolve_home
 from pentk_core.proxy import ProxyConfig, redact_proxy_url
 from pentk_core.validators import InvalidInputError, _is_under
-from pentk_runner.runner import ScanRunner, SubscriberQueue
+from pentk_runner.runner import ScanRunner, SubscriberQueue, cancel_scan
 from pentk_runner.tools.ffuf import FfufArgs, FfufWrapper
 from pentk_runner.tools.dalfox import DalfoxArgs, DalfoxWrapper
 from pentk_runner.tools.gau import GauArgs, GauWrapper
@@ -194,6 +194,20 @@ def get_scan(sid: int, session: Session = Depends(get_session)) -> ScanOut:
     s = session.get(Scan, sid)
     if s is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "scan not found")
+    return _to_out(s)
+
+
+@router.post("/scans/{sid}/cancel", response_model=ScanOut)
+def cancel_scan_endpoint(sid: int, session: Session = Depends(get_session)) -> ScanOut:
+    s = session.get(Scan, sid)
+    if s is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "scan not found")
+    if s.status not in ("queued", "running"):
+        raise HTTPException(status.HTTP_409_CONFLICT, f"scan is {s.status}, cannot cancel")
+    # Signal the process group; the runner writes status 'cancelled' once the
+    # process dies. The WS 'done' frame is the authoritative stop signal.
+    cancel_scan(sid)
+    session.refresh(s)
     return _to_out(s)
 
 

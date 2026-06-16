@@ -267,6 +267,56 @@ def test_start_scan_invalid_args_does_not_leak_dataclass_names(tmp_home):
     assert "__init__" not in body
     # And it should still describe the actual problem.
     assert "target_url" in body
+
+
+def _force_status(sid, new_status):
+    from pentk_api.deps import _engine_and_factory
+    from pentk_core.models import Scan
+    _, Factory = _engine_and_factory()
+    with Factory() as s:
+        sc = s.get(Scan, sid)
+        sc.status = new_status
+        s.commit()
+
+
+def test_cancel_running_scan_returns_200(tmp_home, monkeypatch):
+    from pentk_api.routers import scans as scans_router
+    monkeypatch.setattr(scans_router, "_spawn_in_background", lambda *a, **kw: None)
+    monkeypatch.setattr(scans_router, "cancel_scan", lambda sid: True)
+
+    client = TestClient(create_app())
+    e, h = _setup(client)
+    sid = client.post("/api/scans", json={
+        "engagement_id": e["id"], "tool": "nmap",
+        "args": {"target": "127.0.0.1", "timing": "T2"}, "egress": "direct",
+    }).json()["id"]
+    _force_status(sid, "running")
+
+    r = client.post(f"/api/scans/{sid}/cancel")
+    assert r.status_code == 200, r.text
+
+
+def test_cancel_terminal_scan_returns_409(tmp_home, monkeypatch):
+    from pentk_api.routers import scans as scans_router
+    monkeypatch.setattr(scans_router, "_spawn_in_background", lambda *a, **kw: None)
+
+    client = TestClient(create_app())
+    e, h = _setup(client)
+    sid = client.post("/api/scans", json={
+        "engagement_id": e["id"], "tool": "nmap",
+        "args": {"target": "127.0.0.1", "timing": "T2"}, "egress": "direct",
+    }).json()["id"]
+    _force_status(sid, "done")
+
+    r = client.post(f"/api/scans/{sid}/cancel")
+    assert r.status_code == 409
+
+
+def test_cancel_missing_scan_returns_404(tmp_home):
+    client = TestClient(create_app())
+    _setup(client)
+    r = client.post("/api/scans/99999/cancel")
+    assert r.status_code == 404
     assert "whatweb" in body
 
 
