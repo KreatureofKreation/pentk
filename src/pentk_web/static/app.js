@@ -1188,10 +1188,15 @@ const RECON_WEB_PORTS = new Set([80, 443, 8000, 8080, 8443, 8888]);
 const RECON_DEFAULT_WORDLIST = "/usr/share/seclists/Discovery/Web-Content/common.txt";
 const RECON_MAX_WEB_URLS = 5;
 
+// Auto-recon abort state: Stop sets reconAbort + cancels the in-flight scan.
+let reconAbort = false;
+let currentReconScanId = null;
+
 // POST a scan, watch its WebSocket, resolve once with terminal status +
 // parsed findings. Never rejects — a failure resolves with status "error"
 // so the chain keeps going.
 function runScanAsync(body) {
+  if (reconAbort) return Promise.resolve({ scanId: null, status: "cancelled", findings: [] });
   return new Promise((resolve) => {
     fetch("/api/scans", {
       method: "POST",
@@ -1203,6 +1208,7 @@ function runScanAsync(body) {
         return;
       }
       const scan = await r.json();
+      currentReconScanId = scan.id;
       const proto = location.protocol === "https:" ? "wss" : "ws";
       const ws = new WebSocket(`${proto}://${location.host}/ws/scans/${scan.id}`);
       let settled = false;
@@ -1674,6 +1680,16 @@ function renderReconReport(findings, target) {
 }
 
 async function runReconChain({ target, ports, timing, egress, eid, stages, cookie }) {
+  reconAbort = false;
+  currentReconScanId = null;
+  $("#recon-stop").classList.remove("hidden");
+  $("#recon-stop").disabled = false;
+  const abortGuard = () => {
+    if (!reconAbort) return false;
+    addReconNote("⏹ Aborted — remaining stages skipped.");
+    $("#recon-stop").classList.add("hidden");
+    return true;
+  };
   $("#recon-plan").innerHTML = "";
   $("#recon-summary").textContent = "";
   $("#recon-report").classList.add("hidden");
@@ -1713,6 +1729,7 @@ async function runReconChain({ target, ports, timing, egress, eid, stages, cooki
     row.done(res.status, res.findings, "gau"); collect(res.findings);
   }
 
+  if (abortGuard()) return;
   // 2. nmap (always).
   const nmapRow = addReconStageRow(`nmap · ${ports || "top 1000"}`);
   nmapRow.start();
@@ -1720,6 +1737,7 @@ async function runReconChain({ target, ports, timing, egress, eid, stages, cooki
   nmapRow.done(nmap.status, nmap.findings, "nmap"); collect(nmap.findings);
   totalPorts = nmap.findings.filter(f => f.kind === "open_port").length;
 
+  if (abortGuard()) return;
   // 3. searchsploit — per unique service+version from nmap (offline, direct).
   if (on("searchsploit")) {
     const queries = [];
@@ -1741,6 +1759,7 @@ async function runReconChain({ target, ports, timing, egress, eid, stages, cooki
     }
   }
 
+  if (abortGuard()) return;
   // 4. web ports → per-URL stages in fixed order.
   let urls = reconBuildWebUrls(target, nmap.findings);
   if (urls.length > RECON_MAX_WEB_URLS) {
@@ -1750,10 +1769,12 @@ async function runReconChain({ target, ports, timing, egress, eid, stages, cooki
   if (urls.length === 0) {
     $("#recon-summary").textContent = `Recon complete · ${totalPorts} open ports · ${totalExploits} exploit refs · no web services found`;
     renderReconReport(all, target);
+    $("#recon-stop").classList.add("hidden");
     return;
   }
 
   for (const url of urls) {
+    if (abortGuard()) return;
     if (on("wafw00f")) {
       const r = addReconStageRow(`wafw00f · ${url}`); r.start();
       const res = await runScanAsync({ engagement_id: eid, tool: "wafw00f", egress, args: { target_url: url } });
@@ -1803,6 +1824,7 @@ async function runReconChain({ target, ports, timing, egress, eid, stages, cooki
   $("#recon-summary").textContent =
     `Recon complete · ${totalPorts} ports · ${totalExploits} exploit refs · ${totalTechs} web techs · ${totalPaths} paths · ${totalVulns} vulns`;
   renderReconReport(all, target);
+  $("#recon-stop").classList.add("hidden");
 }
 
 (function wireRecon() {
@@ -1824,6 +1846,15 @@ async function runReconChain({ target, ports, timing, egress, eid, stages, cooki
   }
   scopeBtns.forEach(b => b.addEventListener("click", () => applyScope(b.dataset.scope)));
   if (scopeBtns.length) applyScope("top");
+
+  // Stop recon: flag the chain to halt + cancel the in-flight scan.
+  $("#recon-stop").addEventListener("click", () => {
+    reconAbort = true;
+    $("#recon-stop").disabled = true;
+    if (currentReconScanId) {
+      fetch(`/api/scans/${currentReconScanId}/cancel`, { method: "POST" }).catch(() => {});
+    }
+  });
 
   form.addEventListener("submit", async (ev) => {
     ev.preventDefault();
@@ -1852,6 +1883,7 @@ async function runReconChain({ target, ports, timing, egress, eid, stages, cooki
       await runReconChain({ target, ports, timing, egress, eid, stages, cookie });
     } finally {
       if (btn) btn.disabled = false;
+      $("#recon-stop").classList.add("hidden");
     }
   });
 })();
