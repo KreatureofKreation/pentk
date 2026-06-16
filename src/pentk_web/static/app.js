@@ -182,9 +182,11 @@ function getScanProgress(statusEl) {
   if (statusEl._progress) return statusEl._progress;
   const wrap = document.createElement("div");
   wrap.className = "scan-progress hidden";
-  wrap.innerHTML = '<div class="track"><div class="bar"></div></div><div class="label"></div>';
+  wrap.innerHTML = '<div class="track"><div class="bar"></div></div><div class="label"></div>'
+    + '<button type="button" class="stop-btn hidden">■ Stop</button>';
   statusEl.insertAdjacentElement("afterend", wrap);
   const label = wrap.querySelector(".label");
+  const stopBtn = wrap.querySelector(".stop-btn");
   let timer = null;
   let startedAt = 0;
 
@@ -193,23 +195,40 @@ function getScanProgress(statusEl) {
   const api = {
     start() {
       stopTimer();
-      wrap.classList.remove("hidden", "success", "error");
+      wrap.classList.remove("hidden", "success", "error", "cancelled");
       wrap.classList.add("running");
+      stopBtn.classList.add("hidden");
       startedAt = Date.now();
       label.textContent = "⏱ 0:00";
       timer = setInterval(() => {
         label.textContent = "⏱ " + fmtElapsed(Date.now() - startedAt);
       }, 1000);
     },
-    finish(success) {
+    setCancel(scanId) {
+      stopBtn.classList.remove("hidden");
+      stopBtn.disabled = false;
+      stopBtn.onclick = () => {
+        stopBtn.disabled = true;
+        label.textContent = "■ stopping…";
+        fetch(`/api/scans/${scanId}/cancel`, { method: "POST" }).catch(() => {});
+      };
+    },
+    finish(success, cancelled = false) {
       stopTimer();
+      stopBtn.classList.add("hidden");
       const elapsed = fmtElapsed(Date.now() - startedAt);
       wrap.classList.remove("running");
-      wrap.classList.add(success ? "success" : "error");
-      label.textContent = (success ? "✓ done in " : "✗ failed in ") + elapsed;
+      if (cancelled) {
+        wrap.classList.add("cancelled");
+        label.textContent = "■ stopped after " + elapsed;
+      } else {
+        wrap.classList.add(success ? "success" : "error");
+        label.textContent = (success ? "✓ done in " : "✗ failed in ") + elapsed;
+      }
     },
     fail(reason) {
       stopTimer();
+      stopBtn.classList.add("hidden");
       wrap.classList.remove("running");
       wrap.classList.add("error");
       label.textContent = "✗ " + reason;
@@ -369,6 +388,7 @@ function attachWS(scanId, outEl = null, statusElId = "scan-status") {
   const out = outEl ?? $("#scan-output");
   const statusEl = $(`#${statusElId}`);
   const progress = statusEl ? statusEl._progress : null;
+  if (progress) progress.setCancel(scanId);
   ws.onmessage = (ev) => {
     const msg = JSON.parse(ev.data);
     if (msg.type === "done") {
@@ -380,8 +400,9 @@ function attachWS(scanId, outEl = null, statusElId = "scan-status") {
         .then(r => r.json())
         .then(scan => {
           const ok = scan.status === "done";
+          const cancelled = scan.status === "cancelled";
           if (statusEl) statusEl.textContent += ok ? " — done" : ` — ${scan.status}`;
-          if (progress) progress.finish(ok);
+          if (progress) progress.finish(ok, cancelled);
           if (out._findingsContainer && out._findingsRenderer) {
             return fetch(`/api/scans/${scanId}/findings`)
               .then(r => r.json())
