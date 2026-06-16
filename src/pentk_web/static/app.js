@@ -1758,6 +1758,7 @@ async function runReconChain({ target, ports, timing, egress, eid, stages, cooki
   currentReconScanId = null;
   $("#recon-stop").classList.remove("hidden");
   $("#recon-stop").disabled = false;
+  reconEta.start({ stages, target, ports, timing, egress, webUrls: 1, services: 0 });
   const abortGuard = () => {
     if (!reconAbort) return false;
     addReconNote("⏹ Aborted — remaining stages skipped.");
@@ -1810,6 +1811,10 @@ async function runReconChain({ target, ports, timing, egress, eid, stages, cooki
   const nmap = await runScanAsync({ engagement_id: eid, tool: "nmap", egress, args: { target, ports: ports || null, timing } });
   nmapRow.done(nmap.status, nmap.findings, "nmap"); collect(nmap.findings);
   totalPorts = nmap.findings.filter(f => f.kind === "open_port").length;
+  reconEta.refine({
+    webUrls: Math.min(reconBuildWebUrls(target, nmap.findings).length, RECON_MAX_WEB_URLS),
+    services: Math.min(totalPorts, 8),
+  });
 
   if (abortGuard()) return;
   // 3. searchsploit — per unique service+version from nmap (offline, direct).
@@ -1958,6 +1963,7 @@ async function runReconChain({ target, ports, timing, egress, eid, stages, cooki
     } finally {
       if (btn) btn.disabled = false;
       $("#recon-stop").classList.add("hidden");
+      reconEta.stop();
     }
   });
 })();
