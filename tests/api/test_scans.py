@@ -267,6 +267,7 @@ def test_start_scan_invalid_args_does_not_leak_dataclass_names(tmp_home):
     assert "__init__" not in body
     # And it should still describe the actual problem.
     assert "target_url" in body
+    assert "whatweb" in body
 
 
 def _force_status(sid, new_status):
@@ -317,7 +318,6 @@ def test_cancel_missing_scan_returns_404(tmp_home):
     _setup(client)
     r = client.post("/api/scans/99999/cancel")
     assert r.status_code == 404
-    assert "whatweb" in body
 
 
 def test_start_ffuf_invalid_target_url_returns_400(tmp_home, monkeypatch, tmp_path):
